@@ -72,8 +72,9 @@ names with every line on; `/dqt list` says which names did not fit.
 
 ## What it does with what it finds
 
-The macro clears your target, looks for each name, goes back if what it found
-is dead, then:
+The macro clears your target and looks for each name. On a live mob or NPC it
+found, it then does the two things below. If it found only a corpse, it does
+neither, and goes back to the target you had before.
 
 - **Marks it:** a skull on a mob, a green triangle on an NPC (anything you
   cannot attack). A second press leaves the mark. Both markers can be changed,
