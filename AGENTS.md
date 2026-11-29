@@ -918,7 +918,7 @@ Guides Viewer Forever's action bar buttons are `SecureActionButtonTemplate` with
   because the list groups by exact text.
 - No runtime assets besides Bindings.xml (author-approved, 1.4.1). Add none
   without agreement.
-- Git origin: git@github.com:jbedworth/DyresQuestTargeting.git (public, as
+- Git origin: git@github.com:Dyres-Addons/DyresQuestTargeting.git (public, as
   all of the author's AddOns). Inspect Git state before acting and preserve
   user work. Text is LF under .gitattributes.
 

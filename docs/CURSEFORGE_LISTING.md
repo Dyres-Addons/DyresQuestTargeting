@@ -18,8 +18,8 @@ tested.
 | Logo | artwork/dyres-quest-targeting-logo.png (1024 x 1024); artwork/dyres-quest-targeting-logo-512.png if a smaller square is wanted |
 | Relations | QuestieDB (CurseForge project 1696795, slug `questiedb`, by Lawgon) and Dyre's Toolkit (slug `dyres-toolkit`), required dependencies; Questie (project 334372) and TomTom (project 18808), optional dependencies. CI uploads set all four; add them by hand on any file uploaded through the website. Zygor Guides Viewer, RestedXP, OpenXP, and QuestTrail are not relations: they are separate AddOns, and DQT does not install them. |
 | Screenshots | artwork/screenshots/, the PNG files; see Screenshots below |
-| Source | https://github.com/jbedworth/DyresQuestTargeting |
-| Issues | https://github.com/jbedworth/DyresQuestTargeting/issues |
+| Source | https://github.com/Dyres-Addons/DyresQuestTargeting |
+| Issues | https://github.com/Dyres-Addons/DyresQuestTargeting/issues |
 | Donation | Ko-fi, https://ko-fi.com/dyre_janelle (the project's Donation field) |
 
 ## Summary
@@ -125,5 +125,5 @@ Let me know what you think!
 
 Dyre's AddOns are free. If you enjoy them, you can support them on Ko-fi: https://ko-fi.com/dyre_janelle
 
-Source and license (MIT): https://github.com/jbedworth/DyresQuestTargeting
+Source and license (MIT): https://github.com/Dyres-Addons/DyresQuestTargeting
 ```
