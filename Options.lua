@@ -23,10 +23,9 @@ local category, layout
 -- SpellInfo.castTime is in milliseconds, 0 for instant. Checked per rank, as
 -- "Name(Rank N)": a low rank often casts faster than the top one.
 local MAX_OPENER_CAST_MS = 1000
--- Shown in the Questie sync and TomTom tooltips. The settings for other AddOns
--- share one section heading.
-local EXPERIMENTAL = " Experimental: it uses Questie's own code, not a public API. Use with caution."
-local INTEGRATIONS_HEADING = "Integrations (Experimental)"
+-- The settings for other AddOns share one section heading. No "Experimental"
+-- (author, 2026-11-28: "we've proven these work well").
+local INTEGRATIONS_HEADING = "Integrations"
 local NEEDS_QUESTIE = " Needs Questie: greyed out until it is installed and on."
 local NO_GAME_FOCUS = " This client has no quest focus of its own, so DQT always follows Questie's."
 local NO_GAME_SYNC = " This client has no quest focus of its own, so there is nothing to sync."
@@ -37,7 +36,8 @@ local NEEDS_RXP = " Needs RestedXP: greyed out until it is installed and on."
 local NEEDS_OXP = " Needs OpenXP 1.3.66 or earlier: greyed out until it is installed and on. OpenXP 2.0 and later "
     .. "give no data DQT can read, so it stays greyed out with them."
 local NEEDS_QTR = " Needs QuestTrail: greyed out until it is installed and on."
-local BOX_HEADING = "Quest Target Box"
+-- Author, 2026-11-28: the heading only; the box keeps its name elsewhere.
+local BOX_HEADING = "Target Box"
 
 -- Harmful and fast enough to open with. Without the spell APIs, every spell
 -- counts, as before; a value that may be secret never counts.
@@ -182,6 +182,46 @@ local function Proxy(variable, variableType, name, default, getValue, setValue)
     return Settings.RegisterProxySetting(category, variable, variableType, name, default, getValue, setValue)
 end
 
+-- A widget's size sliders with no "Reset size" row (author, 2026-11-28: "there
+-- is a default tick at 100% that serves the same purpose"; "the sliders have the
+-- same default ticks"). The toolkit's AddWidgetSettings always adds that row, so
+-- the sliders are made here, as it makes them: the same ranges (widget.dyre.sizes),
+-- the same variable names (its own updates still reach them), and its default tick.
+local SIZE_LABELS = {scale = "Size", width = "Width", height = "Height", opacity = "Opacity"}
+local PERCENT_SIZES = {scale = true, opacity = true}
+
+local function SizeSliders(widget, labels, tooltips)
+    local dyre = type(widget) == "table" and widget.dyre
+    if type(dyre) ~= "table" or type(dyre.sizes) ~= "table" or type(Settings.CreateSlider) ~= "function"
+            or type(Settings.CreateSliderOptions) ~= "function" then
+        return
+    end
+    local toolkit = DQT.Toolkit()
+    for _, name in ipairs(dyre.sizes.order or {}) do
+        local range = dyre.sizes[name]
+        if type(range) == "table" then
+            local variable = ("DYRE_" .. dyre.addon .. "_" .. dyre.widgetKey .. "_" .. name):upper()
+            variable = variable:gsub("[^%w_]", "_")
+            local label = labels[name] or range.label or SIZE_LABELS[name] or name
+            local setting = Proxy(variable, Settings.VarType.Number, label, range.default,
+                function() return widget:GetSetting(name) end,
+                function(value) widget:SetSetting(name, value) end)
+            local options = Settings.CreateSliderOptions(range.min, range.max, range.step)
+            if (PERCENT_SIZES[name] or range.percent) and type(MinimalSliderWithSteppersMixin) == "table"
+                    and type(options.SetLabelFormatter) == "function" then
+                options:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right,
+                    function(value) return string.format("%d%%", value) end)
+            end
+            local tooltip = tooltips[name] or (name == "opacity" and "How solid it is."
+                or ("Its " .. label:lower() .. "."))
+            local slider = Settings.CreateSlider(category, setting, options, tooltip)
+            if toolkit and type(toolkit.AddDefaultTick) == "function" then
+                toolkit.AddDefaultTick(slider, range)
+            end
+        end
+    end
+end
+
 local function Flag(variable, name, key, default, tooltip)
     local setting = Proxy(variable, Settings.VarType.Boolean, name, default,
         function() return DQT.db[key] end,
@@ -265,6 +305,46 @@ local function Heading(text)
     end
 end
 
+-- The target button's key, set on this page (author, 2026-11-28): the game's own
+-- key binding row (Blizzard_Keybindings.lua CreateKeybindingEntryInitializer, the
+-- row its Key Bindings page shows), found by the binding's index. The settings
+-- panel saves bindings when it closes (Blizzard_SettingsPanel.lua OnHide,
+-- SaveBindings). Without that row, the key is set under Key Bindings only.
+local function BindingIndex(action)
+    if type(GetNumBindings) ~= "function" or type(GetBinding) ~= "function" then
+        return nil
+    end
+    for index = 1, GetNumBindings() do
+        if GetBinding(index) == action then
+            return index
+        end
+    end
+end
+
+-- Every key binding of Bindings.xml, under its own heading, last on the page
+-- (author, 2026-11-28: "put all the keybinds beneath the target button section").
+local KEYS_HEADING = "Key Bindings"
+local KEY_BINDINGS = {DQT.TARGET_BUTTON_BINDING, "DQT_ADD_TARGET", "DQT_ADD_TARGET_EXACT", "DQT_REMOVE_TARGET",
+    "DQT_CLEAR_HIT_LIST", "DQT_RESYNC"}
+
+local function AddKeyBindings()
+    if type(CreateKeybindingEntryInitializer) ~= "function" or type(layout) ~= "table"
+            or type(layout.AddInitializer) ~= "function" then
+        return
+    end
+    local indexes = {}
+    for _, action in ipairs(KEY_BINDINGS) do
+        indexes[#indexes + 1] = BindingIndex(action)
+    end
+    if #indexes == 0 then
+        return
+    end
+    Heading(KEYS_HEADING)
+    for _, index in ipairs(indexes) do
+        layout:AddInitializer(CreateKeybindingEntryInitializer(index))
+    end
+end
+
 function DQT.InitializeOptions()
     if not HasSettingsAPI() then
         return
@@ -277,15 +357,20 @@ function DQT.InitializeOptions()
     if topLevel then
         category, layout = Settings.RegisterVerticalLayoutCategory(TITLE)
     end
-    Flag("DQT_ENABLED", "Keep the macro up to date", "enabled", true,
-        "Rewrite the macro \"" .. DQT.MACRO_NAME .. "\" with the mobs and NPCs your focused quest "
-            .. "needs, out of combat. Off leaves the macro as it is. /dqt on and /dqt off do the same.")
-    Flag("DQT_MARK", "Mark what the macro finds", "mark", true,
-        "Put a raid marker on the mob or NPC the macro finds, so it is easy to spot.")
+    local toolkit = DQT.Toolkit()
+    -- No on/off switch here (author, 2026-11-28: "remove the switch, it's
+    -- confusing"); /dqt on and /dqt off stay.
+    -- The button's size first (author: "Move and relabel the Size and reset size
+    -- button up"), with no Reset row (SizeSliders).
+    SizeSliders(DQT.targetButton, {scale = "Target button size"}, {scale = "How big the target button is."})
+    -- Author, 2026-11-28: "Mark targets"; the tooltip stays.
+    Flag("DQT_MARK", "Mark targets", "mark", true,
+        "Put a raid marker on the mob or NPC the target button finds, so it is easy to spot.")
     Marker("DQT_MOB_MARKER", "Marker for mobs", "mobMarker", DQT.DEFAULT_MOB_MARKER,
-        "The raid marker the macro puts on a mob it finds. In a raid, only leaders and assistants can mark.")
+        "The raid marker the target button puts on a mob it finds. In a raid, only leaders and assistants can "
+            .. "mark.")
     Marker("DQT_NPC_MARKER", "Marker for NPCs", "npcMarker", DQT.DEFAULT_NPC_MARKER,
-        "The raid marker the macro puts on an NPC it finds (anything you cannot attack), such as the one "
+        "The raid marker the target button puts on an NPC it finds (anything you cannot attack), such as the one "
             .. "you turn the quest in to.")
     local opener = Proxy("DQT_OPENER", Settings.VarType.String, "On a mob, also", DQT.OPENER_NONE,
         function() return DQT.db.opener end,
@@ -297,24 +382,18 @@ function DQT.InitializeOptions()
             end
         end)
     Dropdown(opener, OpenerChoices,
-        "What the macro does to a mob it finds: nothing, start attacking, or cast one of your spells, such as "
+        "What the target button does to a mob it finds: nothing, start attacking, or cast one of your spells, such as "
             .. "a low rank you tag mobs with. Only harmful spells with a cast time of 1 second or less are "
             .. "listed. Never on an NPC.")
-    Flag("DQT_ACCOUNT_MACRO", "Use an account-wide macro", "accountMacro", false,
-        "Off (the default): each character has its own macro, in its character macro slots. On: one "
-            .. "account-wide macro, for when character slots run short; DQT rewrites it for whichever character "
-            .. "is logged in. Not for playing two characters at once: they would rewrite it in turn. After "
-            .. "switching, put the new macro on your bars and delete the old one.")
     Flag("DQT_SMART_ORDER", "Smart targeting mode", "smartOrder", true,
-        "On (the default): the macro wants rare and named mobs first, then the mobs that drop the quest's "
+        "On (the default): the target button wants rare and named mobs first, then the mobs that drop the quest's "
             .. "items (highest drop rate first), then the mobs you kill for it. Off: the quest's own order. An "
-            .. "order you drag in the Quest Target Box wins over both.")
+            .. "order you drag in the Target Box wins over both.")
     Flag("DQT_CHAT_UPDATES", "Say targeting changes in chat", "chatUpdates", true,
         "On (the default): chat says when the focused quest changes and when a finished objective's mob leaves "
-            .. "the macro. Off: those lines are not shown. Errors, problems, and replies to your own commands always "
+            .. "the targets. Off: those lines are not shown. Errors, problems, and replies to your own commands always "
             .. "show.")
-    -- Every integration with another AddOn, under one heading that says
-    -- "(Experimental)" (author, 1.3.0); the names do not.
+    -- Every integration with another AddOn, under one heading (author, 1.3.0).
     Heading(INTEGRATIONS_HEADING)
     local questieFocus = Proxy("DQT_QUESTIE_FOCUS", Settings.VarType.Boolean, "Follow Questie's tracker focus", true,
         function() return DQT.db.questieFocus or not DQT.HasGameFocus() end,
@@ -330,25 +409,21 @@ function DQT.InitializeOptions()
         "With Zygor Guides Viewer installed, also target the mobs and NPCs of the guide step Zygor shows, "
             .. "for every quest of the step, and of the sticky steps shown with it. Whichever focus changed last "
             .. "wins; a new step counts as a change. A step that names no one (travel or text) leaves the quest "
-            .. "focus in charge. Experimental: it reads Zygor's own data, not a public API. Use with caution."
-            .. NEEDS_ZYGOR), ZygorLoaded)
+            .. "focus in charge." .. NEEDS_ZYGOR), ZygorLoaded)
     Needs(Flag("DQT_RXP_FOCUS", "Follow RestedXP's current step", "rxpFocus", true,
         "With RestedXP installed, also target the mobs and NPCs RestedXP names on its current step and "
             .. "sticky steps. Whichever focus changed last wins; a new step counts as a change. A step that names "
-            .. "no one leaves the quest focus in charge. RestedXP's own targeting macro is left alone. "
-            .. "Experimental: it reads RestedXP's own data, not a public API. Use with caution."
+            .. "no one leaves the quest focus in charge. RestedXP's own targeting macro is left alone."
             .. NEEDS_RXP), RxpLoaded)
     Needs(Flag("DQT_OXP_FOCUS", "Follow OpenXP's current step", "oxpFocus", true,
         "With OpenXP (up to 1.3.66) installed, also target the mobs and NPCs OpenXP names on its current step and "
             .. "sticky steps. Whichever focus changed last wins; a new step counts as a change. A step that names "
-            .. "no one leaves the quest focus in charge. OpenXP's own quest target buttons are left alone. "
-            .. "Experimental: it reads OpenXP's own data, not a public API. Use with caution."
+            .. "no one leaves the quest focus in charge. OpenXP's own quest target buttons are left alone."
             .. NEEDS_OXP), OxpLoaded)
     Needs(Flag("DQT_QTR_FOCUS", "Follow QuestTrail's current step", "qtrFocus", true,
         "With QuestTrail installed, also target the mobs and NPCs of the step its compass points at: the "
             .. "objective, the turn-in, or who gives the quest. Whichever focus changed last wins; a new step counts "
-            .. "as a change. QuestTrail's own compass is left alone. Experimental: it reads QuestTrail's own data, "
-            .. "not a public API. Use with caution." .. NEEDS_QTR), QuestTrailLoaded)
+            .. "as a change. QuestTrail's own compass is left alone." .. NEEDS_QTR), QuestTrailLoaded)
     -- Which focus drives DQT (author-approved, 2026-11-14). The list, read each time
     -- it opens, has "Most Recent Focus" and the AddOns installed and followed; a saved
     -- choice that is not stays listed, and counts as "Most Recent Focus".
@@ -366,17 +441,16 @@ function DQT.InitializeOptions()
             end
         end
         return container:GetData()
-    end, "Which focus drives the macro. Most Recent Focus (the default): whichever changed last, Questie's "
+    end, "Which focus drives the target button. Most Recent Focus (the default): whichever changed last, Questie's "
         .. "tracker, the game's quest log or map, or a guide's new step. Questie: your quest focus only; guide "
         .. "steps are ignored. Zygor, RestedXP, OpenXP, or QuestTrail: that guide's current step, and each new step "
         .. "also focuses its quest in Questie's tracker. A quest you focus yourself wins until the guide's next step or "
         .. "a re-sync (the box's button, /dqt resync, or its key binding). The quest Questie and the game focus by "
-        .. "themselves when you accept a quest is ignored. Lists only the AddOns installed and followed above. "
-        .. "Experimental: it uses the guides' and Questie's own code, not a public API. Use with caution.")
+        .. "themselves when you accept a quest is ignored. Lists only the AddOns installed and followed above.")
     Needs(Flag("DQT_SYNC_FOCUS", "Keep Questie's and the game's focus in sync", "syncFocus", false,
         "With Questie installed: focusing a quest in Questie's tracker also focuses it in the game's quest "
             .. "log and map, and the other way round. A Questie objective focus gives the game its quest. "
-            .. "Needs \"Follow Questie's tracker focus\"." .. EXPERIMENTAL
+            .. "Needs \"Follow Questie's tracker focus\"."
             .. (DQT.HasGameFocus() and NEEDS_QUESTIE or NO_GAME_SYNC)), CanChooseQuestieFocus)
     local tomtom = Proxy("DQT_TOMTOM", Settings.VarType.Boolean, "Point TomTom at the focused quest", false,
         function() return DQT.db.tomtom end,
@@ -390,13 +464,13 @@ function DQT.InitializeOptions()
     Needs(Settings.CreateCheckbox(category, tomtom,
         "Points the TomTom arrow at the location of Zygor's, RestedXP's, OpenXP's, or QuestTrail's current step, when you "
             .. "follow one and it has a location. With QuestTrail loaded, the waypoint is set so QuestTrail's compass "
-            .. "keeps its own plan. Otherwise, with Questie, at the nearest of the quest mobs the macro looks for "
+            .. "keeps its own plan. Otherwise, with Questie, at the nearest of the quest mobs the target button looks for "
             .. "(the best droppers, for a quest item), or at the turn-in once the quest is done. It moves when the "
             .. "step, its waypoint, the focused quest or objective changes, an objective is done, or the quest "
-            .. "is ready to turn in." .. EXPERIMENTAL .. NEEDS_QUESTIE_TOMTOM), QuestieAndTomTomLoaded)
+            .. "is ready to turn in." .. NEEDS_QUESTIE_TOMTOM), QuestieAndTomTomLoaded)
     Heading(BOX_HEADING)
-    Flag("DQT_SHOW_BOX", "Show the Quest Target Box", "showBox", true,
-        "A box with your focused quest, what the macro looks for (with drop rates), the names left out, and your "
+    Flag("DQT_SHOW_BOX", "Show the Target Box", "showBox", true,
+        "A box with your focused quest, what the target button looks for (with drop rates), the names left out, and your "
             .. "hit list, with buttons to add your target or remove names. It hides when there is nothing to show. "
             .. "Move it with /dqt unlock.")
     Flag("DQT_START_QUEST_FOLDED", "Start the quest targets folded", "startQuestFolded", false,
@@ -420,16 +494,11 @@ function DQT.InitializeOptions()
         end
         return container:GetData()
     end, "The box's colors: a brown or a near-black panel, both with a gold edge and gold titles.")
-    local toolkit = DQT.Toolkit()
-    if DQT.box and toolkit and type(toolkit.AddWidgetSettings) == "function" then
-        toolkit.AddWidgetSettings(category, layout, DQT.box, {
-            labels = {height = "Max height"},
-            tooltips = {
-                height = "The most the box grows to. It grows and shrinks with what it shows; a longer list is "
-                    .. "cut, and its last row says how many more (/dqt list shows all).",
-                textSize = "The size of the text only; the box keeps its size, and fewer rows fit at bigger text."},
-            resetTooltip = "Back to its own width, height, and text size. Opacity stays as it is."})
-    end
+    SizeSliders(DQT.box, {height = "Max height"}, {
+        height = "The most the box grows to. It grows and shrinks with what it shows; a longer list is "
+            .. "cut, and its last row says how many more (/dqt list shows all).",
+        textSize = "The size of the text only; the box keeps its size, and fewer rows fit at bigger text."})
+    AddKeyBindings()
     if topLevel then
         Settings.RegisterAddOnCategory(category)
     end
@@ -442,7 +511,7 @@ function DQT.OpenSettings()
         return
     end
     if InCombatLockdown() then
-        DQT.Report("The settings open out of combat. /dqt list shows what the macro targets.")
+        DQT.Report("The settings open out of combat. /dqt list shows what the target button targets.")
         return
     end
     Settings.OpenToCategory(category:GetID())

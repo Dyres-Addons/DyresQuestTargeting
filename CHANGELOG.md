@@ -3,6 +3,23 @@
 Player-facing changes for each Dyre's Quest Targeting release, newest first. The
 release builder puts the matching section at the top of each release's notes.
 
+## 1.9.0
+
+### Features
+
+- The target button replaces the "! Target (DQT)" macro. It targets and marks what your quest needs, with room for about four times as many names, and it doesn't take up a macro slot or an action bar slot. Set its key right on DQT's settings page under Key Bindings, and the button shows that key. A controller can press it through that key too. Move it on its own with `/dqt unlock`.
+- The target button goes for a live mob over a corpse. It looks for your most wanted name first and stops at the first live one it finds, so a dead mob higher on the list no longer hides a live one further down.
+- The first time the target button shows, it sits right next to your Target Box, wherever you put the box, instead of at a fixed spot. It's snapped to the box, so a Shift-drag moves both. `/dqt reset_box` puts it back beside the box too.
+- Right-click the target button to add your target to the hit list, and Shift-right-click it to take your target off. Both work in combat.
+- DQT's settings page now has a Key Bindings section with all of DQT's keys: the target button, add to the hit list, add the exact name, remove, re-sync, and a new one that clears the whole hit list. No more digging through the game's Key Bindings.
+- The Target Box shows any name the button has no room for under "Not targeted".
+
+### Other changes
+
+- The "! Target (DQT)" macro is gone. I played for hours with the target button alone, and its key works from a keyboard or a controller, so the macro wasn't worth a slot anymore. The first time you log in after updating, DQT deletes its old macro once (only that exact name) and tells you so in chat. "Use an account-wide macro" is gone with it.
+- The Integrations settings aren't marked experimental anymore: they've proven they work well. I also tidied the settings page: marking is now "Mark targets", the box is now the "Target Box", and the size sliders have no Reset buttons, since each slider's gold tick already marks its default.
+- The on/off switch is gone from the settings page, since it was more confusing than useful. `/dqt off` and `/dqt on` still work, and if targeting is off when you log in, chat tells you how to turn it back on.
+
 ## 1.8.3
 
 ### Other changes

@@ -8,7 +8,11 @@
     <Binding name="DQT_REMOVE_TARGET" category="Dyre's AddOns">
         SlashCmdList.DYRESQUESTTARGETING("remove")
     </Binding>
+    <Binding name="DQT_CLEAR_HIT_LIST" category="Dyre's AddOns">
+        SlashCmdList.DYRESQUESTTARGETING("reset")
+    </Binding>
     <Binding name="DQT_RESYNC" category="Dyre's AddOns">
         SlashCmdList.DYRESQUESTTARGETING("resync")
     </Binding>
+    <Binding name="CLICK DyresQuestTargetingButton:LeftButton" runOnUp="true" category="Dyre's AddOns"/>
 </Bindings>

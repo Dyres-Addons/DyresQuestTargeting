@@ -1,7 +1,7 @@
 local _, DQT = ...
 
 local USAGE = "Use /dqt (settings), /dqt list, /dqt add [name], /dqt add_exact [name], /dqt remove [name], "
-    .. "/dqt reset (the hit list), /dqt on, /dqt off (the macro), /dqt resync (your active guide), /dqt unlock, "
+    .. "/dqt reset (the hit list), /dqt on, /dqt off (targeting), /dqt resync (your active guide), /dqt unlock, "
     .. "/dqt lock, /dqt reset_box, or /dqt debug."
 local UNAVAILABLE = "Dyre's Quest Targeting is unavailable. Check the DQT login message."
 

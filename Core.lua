@@ -1,26 +1,27 @@
 local addonName, DQT = ...
 
--- Dyre's Quest Targeting: keeps the macro "! Target (DQT)" up to
--- date with the mobs and NPCs your focused quest needs, plus names you add.
+-- Dyre's Quest Targeting: keeps the target button up to date with the mobs
+-- and NPCs your focused quest needs, plus names you add.
 -- This file owns saved settings, the login banner, install and API checks,
 -- slash conflict reporting, the hit list, refresh scheduling, and startup.
 local DEFAULT_TITLE = "Dyre's Quest Targeting"
-local READY_MESSAGE = "  Ready. Put the \"! Target (DQT)\" macro on a bar; /dqt list shows what it targets, /dqt opens the settings."
+local READY_MESSAGE = "  Ready. Press the target button or its key; /dqt list shows what it targets, /dqt opens the settings."
 local SLASH_KEY = "DYRESQUESTTARGETING"
 local PRIMARY_SLASH = "/dqt"
 local BACKUP_SLASH = "/questtargeting"
 local MAX_SLASH_ALIASES = 10
 -- Dyre's Toolkit: the shared settings home, minimap menu, and widgets for
 -- Dyre's AddOns (its AGENTS.md, "The interface" and "Widgets"). Required in
--- the TOC; with an older one, the macro still works, without the box.
+-- the TOC; with an older one, targeting still works from the button's key,
+-- without the box or a button on screen.
 -- Contract 2 has the widgets the Quest Target box needs.
 local TOOLKIT_CONTRACT = 2
-local TOOLKIT_HINT = "The Quest Target box needs Dyre's Toolkit 2.0 or later: install or update it from CurseForge."
+local TOOLKIT_HINT = "The Target Box needs Dyre's Toolkit 2.0 or later: install or update it from CurseForge."
+
 -- Quest events come in bursts (QUEST_LOG_UPDATE fires several times a
 -- second while you fight); one rebuild covers each burst.
 local REFRESH_DELAY = 0.2
--- The hit list: names you add (db.added). Far more than the macro can hold;
--- a name past this drops the oldest.
+-- The hit list: names you add (db.added). A name past this drops the oldest.
 DQT.MAX_ADDED = 20
 DQT.MARKER_MIN, DQT.MARKER_MAX = 0, 8
 DQT.DEFAULT_MOB_MARKER = 8
@@ -99,10 +100,13 @@ function DQT.Lock()
     WithToolkit(function(toolkit) toolkit.Lock() end)
 end
 
+-- The target button goes back beside the box (DQT.PlaceTargetButton), as at its
+-- first show; in combat the toolkit puts it at its fixed default after combat.
 function DQT.ResetBox()
     WithToolkit(function(toolkit)
         toolkit.ResetWidgets(addonName)
-        DQT.Report("The Quest Target box is back in its first place.")
+        DQT.PlaceTargetButton(true)
+        DQT.Report("The Target Box is back in its first place.")
     end)
 end
 
@@ -141,8 +145,9 @@ local REQUIRED_NAMESPACE = {"ParseCommand", "HandleCommand", "FocusedQuest", "Ga
     "SyncFocus", "TargetOrderKey",
     "PointTomTom",
     "ReportQuestDebug", "BuildMacro",
-    "WriteMacro", "FlushMacro", "ReportMacroDebug", "CreateBox", "UpdateBox", "InitializeOptions", "OpenSettings"}
--- Client APIs the macro needs; checked, never the client version. An entry
+    "RemoveOldMacros", "FlushTargets", "CreateTargetButton", "WriteTargetButton", "PlaceTargetButton",
+    "UpdateTargetButton", "FlushTargetButton", "ReportTargetButtonDebug", "CreateBox", "UpdateBox", "InitializeOptions", "OpenSettings"}
+-- Client APIs DQT needs; checked, never the client version. An entry
 -- with several APIs needs any one of them (Classic Era and Anniversary have
 -- the older quest log functions instead of C_QuestLog's).
 local REQUIRED_APIS = {
@@ -150,14 +155,13 @@ local REQUIRED_APIS = {
     {{"C_QuestLog", "GetLogIndexForQuestID"}, {nil, "GetQuestLogIndexByID"}},
     {{"C_QuestLog", "GetTitleForQuestID"}, {nil, "GetQuestLogTitle"}},
     {{"C_QuestLog", "IsComplete"}, {nil, "GetQuestLogTitle"}},
-    {{nil, "GetMacroInfo"}}, {{nil, "GetMacroBody"}}, {{nil, "GetNumMacros"}}, {{nil, "CreateMacro"}},
-    {{nil, "EditMacro"}}, {{nil, "InCombatLockdown"}}, {{nil, "UnitExists"}}, {{nil, "UnitName"}},
+    {{nil, "InCombatLockdown"}}, {{nil, "UnitExists"}}, {{nil, "UnitName"}},
     {{"C_Timer", "After"}},
 }
--- Without any quest focus (Classic without Questie), DQT still keeps your hit
--- list in the macro (author); only quest targeting is off.
+-- Without any quest focus (Classic without Questie), DQT still targets your hit
+-- list (author); only quest targeting is off.
 local NO_FOCUS = "This client has no quest focus of its own, and Questie is not loaded, so quest targeting is "
-    .. "off; the macro keeps your hit list. Install Questie from CurseForge to target your quests."
+    .. "off; the target button targets your hit list. Install Questie from CurseForge to target your quests."
 
 -- owner nil: a global function. Never "owner and _G[owner] or _G": with the
 -- namespace missing, that looks up a global of the same name instead (Classic
@@ -249,7 +253,7 @@ local function CheckInstalledFiles()
         if not found then
             local first = choices[1]
             local name = first[1] and (first[1] .. "." .. first[2]) or first[2]
-            return false, "This client lacks " .. name .. ", which the quest macro needs. DQT stays off."
+            return false, "This client lacks " .. name .. ", which DQT needs. DQT stays off."
         end
     end
     return true
@@ -277,12 +281,12 @@ function DQT.CheckName(name)
         return nil, "A name cannot contain \";\" or a line break."
     end
     if #name > DQT.MaxNameLength() then
-        return nil, "\"" .. name .. "\" is too long to fit in the macro."
+        return nil, "\"" .. name .. "\" is too long to target."
     end
     return name
 end
 
--- What the macro does to a mob it finds: nothing, /startattack, or one of
+-- What the target button does to a mob it finds: nothing, /startattack, or one of
 -- your spells, cast by name with its rank ("Moonfire(Rank 1)").
 DQT.OPENER_NONE = ""
 DQT.OPENER_ATTACK = "startattack"
@@ -367,8 +371,17 @@ function DQT.SanitizeDB(db)
     if type(db.tomtom) ~= "boolean" then
         db.tomtom = false
     end
-    if type(db.accountMacro) ~= "boolean" then
-        db.accountMacro = false
+    -- The macro is gone (1.9.0): a character that kept one account macro also
+    -- deletes it once (DQT.RemoveOldMacros). Kept with the character.
+    if db.accountMacro == true and db.oldMacroRemoved ~= true then
+        db.removeAccountMacro = true
+    end
+    db.accountMacro = nil
+    if db.removeAccountMacro ~= true then
+        db.removeAccountMacro = nil
+    end
+    if db.oldMacroRemoved ~= true then
+        db.oldMacroRemoved = nil
     end
     if type(db.mark) ~= "boolean" then
         db.mark = true
@@ -387,6 +400,15 @@ function DQT.SanitizeDB(db)
     db.targetOrder = SanitizeTargetOrder(db.targetOrder)
     if type(db.showBox) ~= "boolean" then
         db.showBox = true
+    end
+    -- 1.9.0 test builds' choice of macro or button; the button is all there is.
+    -- The button's place and size are the toolkit's.
+    db.targetMode, db.showButton = nil, nil
+    if type(db.button) ~= "table" then
+        db.button = {}
+    end
+    if db.buttonPlaced ~= true then
+        db.buttonPlaced = nil
     end
     -- At login: the quest's part open, the hit list folded (author). A 1.1.0
     -- test build's one "Start folded" becomes the quest's.
@@ -444,7 +466,7 @@ local function AnnounceCompleted(quest, before, after)
         end
     end
     table.sort(gone)
-    local wait = DQT.MacroPending() and " The macro updates after combat." or ""
+    local wait = DQT.TargetsPending() and DQT.AfterCombatText() or ""
     for _, name in ipairs(gone) do
         DQT.Report(name .. " removed: Quest " .. quest.title .. " objective completed. Use /dqt add if you "
             .. "want to keep targeting them." .. wait)
@@ -465,7 +487,7 @@ local function Announce(quest, built)
         end
         return
     end
-    local wait = DQT.MacroPending() and " after combat" or ""
+    local wait = DQT.TargetsPending() and " after combat" or ""
     if not quest then
         local first = built.kept[#built.kept]
         DQT.Report("No focused quest; " .. (first and ("targeting updated to " .. first.name) or "targeting nothing")
@@ -489,15 +511,17 @@ local function Announce(quest, built)
         .. (listFirst and (" Your hit list comes first: " .. listFirst.name .. ".") or ""))
 end
 
--- Rebuilds the macro from the focused quest and the hit list. Out of
+-- Rebuilds the target button from the focused quest and the hit list. Out of
 -- combat it writes at once; in combat the write waits for PLAYER_REGEN_ENABLED.
 function DQT.Refresh()
     if not DQT.available then
         return
     end
-    -- Off leaves the macro as it is.
+    DQT.RemoveOldMacros()
+    -- Off leaves the button's text as it is.
     if not DQT.db.enabled then
         DQT.current = nil
+        DQT.UpdateTargetButton()
         DQT.UpdateBox()
         return
     end
@@ -512,15 +536,19 @@ function DQT.Refresh()
     for _, entry in ipairs(DQT.db.added) do
         targets[#targets + 1] = {name = entry.name, exact = entry.exact, source = "added"}
     end
+    -- Most wanted first, so a live unit wins over a corpse.
     local built = DQT.BuildMacro(targets, DQT.db)
     built.quest = quest
     DQT.current = built
-    DQT.WriteMacro(built.body)
+    DQT.WriteTargetButton(built.body)
+    DQT.UpdateTargetButton()
     Announce(quest, built)
-    -- After the macro, so a change in Questie's private code cannot stop it.
+    -- After the button, so a change in Questie's private code cannot stop it.
     DQT.SyncFocus(quest)
     DQT.PointTomTom(quest, built.kept)
     DQT.UpdateBox()
+    -- After the box, so it is shown and placed.
+    DQT.PlaceTargetButton()
 end
 
 local refreshScheduled = false
@@ -539,7 +567,7 @@ end
 local function AfterChange(message)
     DQT.Refresh()
     if InCombatLockdown() then
-        message = message .. " The macro updates after combat."
+        message = message .. DQT.AfterCombatText()
     end
     DQT.Report(message)
 end
@@ -625,7 +653,7 @@ function DQT.MoveAdded(name, position)
     table.insert(DQT.db.added, count + 2 - position, entry)
     DQT.Refresh()
     if InCombatLockdown() then
-        DQT.Report("Moved " .. entry.name .. " in your hit list. The macro updates after combat.")
+        DQT.Report("Moved " .. entry.name .. " in your hit list." .. DQT.AfterCombatText())
     end
 end
 
@@ -673,7 +701,7 @@ function DQT.MoveTarget(name, position)
     DQT.db.targetOrder[key] = order
     DQT.Refresh()
     if InCombatLockdown() then
-        DQT.Report("Moved " .. moved .. " in the quest's targets. The macro updates after combat.")
+        DQT.Report("Moved " .. moved .. " in the quest's targets." .. DQT.AfterCombatText())
     end
 end
 
@@ -683,10 +711,12 @@ function DQT.ResetAdded()
     AfterChange("Cleared your hit list (" .. count .. (count == 1 and " name)." or " names)."))
 end
 
+local OFF_TEXT = "Off: targeting does not change. /dqt on turns it back on."
+
 function DQT.SetEnabled(enabled)
     DQT.db.enabled = enabled
-    AfterChange(enabled and "On: the macro follows your focused quest."
-        or "Off: the macro no longer changes. /dqt on turns it back on.")
+    AfterChange(enabled and "On: targeting follows your focused quest."
+        or "Off: targeting no longer changes. /dqt on turns it back on.")
 end
 
 function DQT.TurnOn()
@@ -720,9 +750,12 @@ local function Describe(target)
     return text .. ")"
 end
 
+-- What the box and /dqt list call the names that did not fit.
+DQT.LEFT_OUT_TITLE = "Not targeted (no room)"
+
 function DQT.ListTargets()
     if not DQT.db.enabled then
-        DQT.Report("Off: the macro does not change. /dqt on turns it back on.")
+        DQT.Report(OFF_TEXT)
         return
     end
     DQT.Refresh()
@@ -737,32 +770,37 @@ function DQT.ListTargets()
         DQT.Report("Focused quest: " .. quest.title .. where .. (quest.complete and " (ready to turn in)" or ""))
     else
         DQT.Report(DQT.CanFollowQuests() and "No focused quest. Focus one in the quest log, on the map, or in "
-            .. "Questie's tracker." or "No quest focus on this client without Questie: the macro uses your hit list.")
+            .. "Questie's tracker." or "No quest focus on this client without Questie: the target button uses "
+            .. "your hit list.")
     end
     if #current.kept == 0 then
-        DQT.Report("The macro targets nothing yet. /dqt add <name> adds a mob.")
+        DQT.Report("The target button targets nothing yet. /dqt add <name> adds a mob.")
     else
-        DQT.Report("The macro looks for, most wanted first:")
+        DQT.Report("The target button looks for, most wanted first:")
         for index = #current.kept, 1, -1 do
             DQT.Report("  " .. Describe(current.kept[index]))
         end
     end
-    for _, target in ipairs(current.dropped) do
-        DQT.Report("  No room in the macro for " .. Describe(target))
+    if #current.dropped > 0 then
+        DQT.Report(DQT.LEFT_OUT_TITLE .. ":")
+        for _, target in ipairs(current.dropped) do
+            DQT.Report("  " .. Describe(target))
+        end
     end
+
     if quest and not quest.database then
         DQT.Report("QuestieDB is not loaded, so only kill objectives are targeted (no quest-item drops or "
             .. "turn-in NPCs).")
     end
-    if DQT.MacroPending() then
-        DQT.Report("The macro updates after combat.")
+    if DQT.TargetsPending() then
+        DQT.Report((DQT.AfterCombatText():gsub("^ ", "")))
     end
 end
 
 function DQT.ReportDebug()
     DQT.Report("debug: available=" .. tostring(DQT.available) .. " combat=" .. tostring(InCombatLockdown()))
     DQT.ReportQuestDebug()
-    DQT.ReportMacroDebug()
+    DQT.ReportTargetButtonDebug()
 end
 
 -- Another AddOn can register the same slash command; the last one loaded wins.
@@ -791,18 +829,22 @@ BINDING_HEADER_DYRESQUESTTARGETING = "Dyre's Quest Targeting"
 BINDING_NAME_DQT_ADD_TARGET = "Add target to the hit list"
 BINDING_NAME_DQT_ADD_TARGET_EXACT = "Add target to the hit list (exact name)"
 BINDING_NAME_DQT_REMOVE_TARGET = "Remove target from the hit list"
+BINDING_NAME_DQT_CLEAR_HIT_LIST = "Clear the hit list"
 BINDING_NAME_DQT_RESYNC = "Re-sync with your active guide"
 
 -- Dyre's Toolkit Profile (Toolkit 2.10.0; John, 2026-11-15): the toolkit keeps a
 -- copy of this character's settings, to copy to another character, export, and
--- import; DQT keeps its live settings here. Three keys stay with this character:
+-- import; DQT keeps its live settings here. These keys stay with this character:
 -- the hit list (mobs of this character's quests and places), the opener (a
--- spell from this character's spellbook), and the target order of its quests.
-local PROFILE_CHARACTER_KEYS = {"added", "opener", "targetOrder"}
+-- spell from this character's spellbook), the target order of its quests, and
+-- whether its old macro was deleted (DQT.RemoveOldMacros).
+local PROFILE_CHARACTER_KEYS = {"added", "opener", "targetOrder", "oldMacroRemoved", "removeAccountMacro",
+    "buttonPlaced"}
+DQT.PROFILE_CHARACTER_KEYS = PROFILE_CHARACTER_KEYS
 local profileJoined = false
 
 -- A copy or import, written into DyresQuestTargetingDB in place: the box takes
--- its place, size, and colors again, and the macro is rebuilt, live.
+-- its place, size, and colors again, and the target button is rebuilt, live.
 function DQT.ApplyProfile()
     local toolkit = DQT.Toolkit()
     if toolkit and type(toolkit.ReapplyWidgets) == "function" then
@@ -857,7 +899,7 @@ events:SetScript("OnEvent", function(self, event, firstArg)
         return
     end
     if event == "PLAYER_REGEN_ENABLED" then
-        DQT.FlushMacro()
+        DQT.FlushTargets()
         DQT.RequestRefresh()
         return
     end
@@ -895,10 +937,15 @@ events:SetScript("OnEvent", function(self, event, firstArg)
     -- startup never depends on event handler order.
     -- The box first: its size settings go on the settings page.
     DQT.CreateBox()
+    DQT.CreateTargetButton()
     DQT.InitializeOptions()
     JoinToolkit()
     if not DQT.CanFollowQuests() then
         DQT.Report(NO_FOCUS)
+    end
+    -- The settings page has no on/off switch, so say how to turn it back on.
+    if not DQT.db.enabled then
+        DQT.Report(OFF_TEXT)
     end
     for _, name in ipairs(QUEST_EVENTS) do
         self:RegisterEvent(name)

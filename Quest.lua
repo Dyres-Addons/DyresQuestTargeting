@@ -1520,7 +1520,7 @@ function DQT.Resync()
     end
     BackToGuide(guide)
     DQT.Report("Re-synced with " .. GUIDE_NAMES[guide] .. "'s current step."
-        .. (InCombatLockdown() and " The macro updates after combat." or ""))
+        .. (InCombatLockdown() and DQT.AfterCombatText() or ""))
 end
 
 -- The "Active guide" setting. Choosing a guide puts it in charge at once; choosing
@@ -1806,7 +1806,7 @@ local function QuestTarget(utils, questID)
     end
 end
 
-local function MacroNpcIDs(kept)
+local function TargetNpcIDs(kept)
     local ids = {}
     for _, target in ipairs(kept or {}) do
         if target.id and (target.source == "kill" or target.source == "drop" or target.source == "talk") then
@@ -1818,19 +1818,19 @@ end
 
 local function WaypointKey(quest, kept)
     return quest.id .. " " .. tostring(quest.objective) .. " " .. tostring(quest.complete) .. " "
-        .. table.concat(quest.open, ",") .. " " .. table.concat(MacroNpcIDs(kept), ",")
+        .. table.concat(quest.open, ",") .. " " .. table.concat(TargetNpcIDs(kept), ",")
 end
 
 -- The nearest spawn of the macro's quest mobs, as Questie measures it
 -- (QuestieDB:GetNPC spawns, DistanceUtils.GetNearestSpawn).
-local function MacroWaypoint(utils, kept)
+local function TargetWaypoint(utils, kept)
     local questieDB, distance = QuestieModule("QuestieDB"), QuestieModule("DistanceUtils")
     if not (questieDB and distance and type(questieDB.GetNPC) == "function"
             and type(distance.GetNearestSpawn) == "function" and type(utils.SetTomTomTarget) == "function") then
         return false
     end
     local best
-    for _, id in ipairs(MacroNpcIDs(kept)) do
+    for _, id in ipairs(TargetNpcIDs(kept)) do
         local npc = questieDB:GetNPC(id)
         if type(npc) == "table" and type(npc.spawns) == "table" then
             local spawn, zone, howFar = distance.GetNearestSpawn(npc.spawns)
@@ -1909,7 +1909,7 @@ function DQT.PointTomTom(quest, kept, force)
     if not utils or not quest then
         return
     end
-    if not quest.complete and MacroWaypoint(utils, kept) then
+    if not quest.complete and TargetWaypoint(utils, kept) then
         return
     end
     if quest.objective and not quest.complete and IsOpen(quest, quest.objective)
@@ -1999,7 +1999,7 @@ function DQT.ReportQuestDebug()
                 end
                 DQT.Report("debug QuestieDB item=" .. DQT.Describe(entry[1]) .. " "
                     .. DQT.Describe(db.item.name(entry[1])) .. " dropped by " .. table.concat(names, ", ")
-                    .. " (" .. #names .. "; the macro uses the best " .. MAX_DROPPERS .. ")")
+                    .. " (" .. #names .. "; the button uses the best " .. MAX_DROPPERS .. ")")
             end
             for _, entry in ipairs(entries[DB_KILL_CREDIT] or {}) do
                 DQT.Report("debug QuestieDB shared kill: "

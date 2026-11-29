@@ -1,12 +1,12 @@
 # Dyre's Quest Targeting
 
-Shows your Focused Quest and builds a "hit list" and targeting macro based on
+Shows your Focused Quest and keeps a "hit list" and a target button aimed at
 what you're trying to accomplish.
 
-Dyre's Quest Targeting (DQT), for World of Warcraft: Forever, keeps
-one character macro, **! Target (DQT)**, up to date with the mobs and NPCs
-your focused quest needs. Put it on an action bar and press it to find, target, and mark the
-nearest one. Type `/dqt` for the settings (see [Settings](#settings)).
+Dyre's Quest Targeting (DQT), for World of Warcraft: Forever, keeps its
+**target button** up to date with the mobs and NPCs your focused quest needs.
+Press the button, or its key, to find, target, and mark the nearest one (see
+[The target button](#the-target-button)). Type `/dqt` for the settings (see [Settings](#settings)).
 Everything is saved per character. Works best with **Questie** and **TomTom**;
 both are optional. It can also follow the current step of **Zygor Guides
 Viewer**, **RestedXP**, **OpenXP**, or **QuestTrail**.
@@ -14,7 +14,7 @@ Viewer**, **RestedXP**, **OpenXP**, or **QuestTrail**.
 It began as the one part of RestedXP's guides the author still wanted, built
 from Forever's own quest journal instead of a guide.
 
-## What the macro targets
+## What the target button targets
 
 - **Your focused quest:** focus a quest in the game's quest log or on the map
   (the map and minimap then point the way), or with Questie's tracker
@@ -26,24 +26,24 @@ from Forever's own quest journal instead of a guide.
   quest changes, chat says so: "Focused quest changed via Questie (Assessing
   the Threat), targeting updated to Redridge Poacher." Only the focused
   quest counts, not every tracked one.
-- **Zygor's guide step** (with Zygor Guides Viewer, experimental): the mobs
+- **Zygor's guide step** (with Zygor Guides Viewer): the mobs
   and NPCs of the step Zygor shows, for every quest of the step, and of the
   sticky steps shown with it. A new step counts as a focus change, so the
   focus you change last wins: Zygor's step, Questie's, or the game's. At
   login, Zygor's step wins when it names a mob or NPC. A travel or text step
   leaves your quest focus in charge. The header says "(Zygor)". See
   [With Zygor](#with-zygor).
-- **RestedXP's guide step** (with RestedXP, experimental): the same, for the
+- **RestedXP's guide step** (with RestedXP): the same, for the
   names on its current and sticky steps. See [With RestedXP](#with-restedxp).
-- **OpenXP's guide step** (with OpenXP, experimental): the same as RestedXP's.
+- **OpenXP's guide step** (with OpenXP): the same as RestedXP's.
   See [With OpenXP](#with-openxp).
 - **Kill objectives** it still needs. With **Smart targeting mode** (on by
   default) and QuestieDB, rare and named mobs come first, then the mobs that
   drop the quest's items (highest drop rate first), then the mobs to kill.
   On a guide step, rare and named mobs come first and the rest keep the
   guide's order. Off, the quest's own order: the first objective first. Drag a
-  target in the Quest Target box to set your own order for a quest, also a name
-  the macro had no room for.
+  target in the Target Box to set your own order for a quest, also a name
+  the button had no room for.
 - With **QuestieDB** installed (its own CurseForge project; the CurseForge
   app installs it with DQT), also the mobs that **drop the quest's items** (with Questie, the six
   best by Questie's drop rates, the best one wanted most; `/dqt list` shows each
@@ -57,7 +57,7 @@ from Forever's own quest journal instead of a guide.
     as Great Goretusk.
   - `/dqt add_exact Great Goretusk` finds only that name (`/targetexact`).
   - With nothing typed, both add your target, which can be a dead one: target
-    the corpse and the macro finds the next.
+    the corpse and the button finds the next.
   - `/dqt remove [name]` and `/dqt reset` take them away; the quest's names stay.
   - `/dqt` reads macro conditions in brackets, so a macro of your own,
     `/dqt [mod:shift] remove; add`, adds your target on a click and removes
@@ -65,30 +65,31 @@ from Forever's own quest journal instead of a guide.
 - Finished objectives drop out by themselves as the quest log updates, and
   chat says so: "Redridge Mongrel removed: Quest Assessing the Threat
   objective completed. Use /dqt add if you want to keep targeting them." In
-  combat the macro cannot change, so it catches up when combat ends.
+  combat the button cannot change, so it catches up when combat ends.
 
-Quest names always use the exact name. A macro holds 255 letters, about six
-names with every line on; `/dqt list` says which names did not fit.
+Quest names always use the exact name. The button holds about 1023 letters,
+about four times what the old macro held; `/dqt list` says which names did not
+fit.
 
 ## What it does with what it finds
 
-The macro clears your target and looks for each name. On a live mob or NPC it
+The button clears your target and looks for each name. On a live mob or NPC it
 found, it then does the two things below. If it found only a corpse, it does
 neither, and goes back to the target you had before.
 
 - **Marks it:** a skull on a mob, a green triangle on an NPC (anything you
   cannot attack). A second press leaves the mark. Both markers can be changed,
-  and "Mark what the macro finds" turns marking off. In a raid, only leaders
+  and "Mark targets" turns marking off. In a raid, only leaders
   and assistants can mark.
 - **On a mob, also** (off by default): start attacking, or cast a spell you
   pick from your spellbook, such as Moonfire (Rank 1) to tag a mob. The list
   holds only harmful spells that cast in 1 second or less, rank by rank.
-  Never on an NPC. The macro casts it with `/use [harm,nodead] Name(Rank N)`
+  Never on an NPC. The button casts it with `/use [harm,nodead] Name(Rank N)`
   (`/use` casts the spell like `/cast`, and is one letter shorter).
 
 ## Talking to NPCs and clicking quest objects
 
-A macro cannot interact, and `/targetexact` cannot find objects. Use the
+The game does not let the button interact, and `/targetexact` cannot find objects. Use the
 game's own Interact key: **Options → Controls → Enable Interact Key**, then
 bind it. It talks to the NPC, loots the corpse, or clicks the quest object in
 front of you.
@@ -98,35 +99,80 @@ front of you.
 | Command | What it does |
 | --- | --- |
 | `/dqt` | Opens the settings (out of combat) |
-| `/dqt list` | Lists what the macro targets, most wanted first, and why: quest objective, item drop with its drop rate, turn-in, NPC to talk to, or your hit list |
+| `/dqt list` | Lists what the target button targets, most wanted first, and why: quest objective, item drop with its drop rate, turn-in, NPC to talk to, or your hit list |
 | `/dqt add [name]` | Adds a name; anything containing it matches |
 | `/dqt add_exact [name]` | Adds a name; only that exact name matches |
 | `/dqt remove [name]` | Takes one name off your hit list |
 | `/dqt reset` | Clears your hit list (the box stays where it is; `/dqt reset_box` moves it back) |
-| `/dqt on`, `/dqt off` | Turns updating the macro on or off; off leaves it as it is |
+| `/dqt on`, `/dqt off` | Turns targeting on or off; off leaves the button as it is |
 | `/dqt resync` | Goes back to your active guide's current step (see "Active guide") |
-| `/dqt unlock`, `/dqt lock` | Unlocks or locks frames to move the Quest Target box, as `/dyre unlock` and `/dyre lock` do for every Dyre's AddOn |
-| `/dqt reset_box` | Puts the Quest Target box back in its first place |
+| `/dqt unlock`, `/dqt lock` | Unlocks or locks frames to move the target button and the Target Box, as `/dyre unlock` and `/dyre lock` do for every Dyre's AddOn |
+| `/dqt reset_box` | Puts the Target Box back in its first place, with the target button beside it |
 | `/dqt options` | Opens the settings, as `/dqt` does |
 | `/dqt debug` | Prints the raw quest objectives, QuestieDB's answers, and the guides' steps |
 
 `/questtargeting` works the same, in case another AddOn uses `/dqt`.
 
-Key bindings: under Options > Key Bindings > Dyre's AddOns,
-bind "Add target to the hit list", "Add target to the hit list (exact name)",
-"Remove target from the hit list", and "Re-sync with your active guide". Each
-does what `/dqt add`, `/dqt add_exact`, `/dqt remove`, or `/dqt resync` does with
-no name typed, also in combat (the macro then updates after combat).
+Key bindings: under **Key Bindings** on DQT's settings page (last, after
+the target button), or under Options > Key Bindings > Dyre's AddOns, bind
+"Press the target button", "Add target to the hit list", "Add target to the
+hit list (exact name)", "Remove target from the hit list", "Clear the hit list",
+and "Re-sync with your active guide". The first presses the target button (see
+"The target button"). The others do what `/dqt add`, `/dqt add_exact`,
+`/dqt remove`, `/dqt reset`, or `/dqt resync` does with no name typed, also in
+combat (the button then updates after combat).
 
-## The Quest Target box
+## The target button
 
-A rounded box with a thin gold edge (on by default) shows what the macro
-does. Its header names your
+The target button is how DQT targets: it clears your target, looks for each
+name, and marks what it finds. It holds about 1023 letters, so it has room for
+many names.
+
+It picks a live mob over a corpse. It looks for your
+most wanted name first, and each name after it only while you have no target
+or your target is dead. So it stops at the first live mob it finds, and a
+corpse higher on the list no longer hides a live mob further down. It still
+cannot skip a corpse that is nearer than a live mob of the same name: the game
+picks the nearest one.
+
+- Right-click it to add your target to the hit list (as `/dqt add`), and
+  Shift-right-click it to remove your target (as `/dqt remove`). Both work in
+  combat. A key with Shift, Ctrl, or Alt still targets.
+- Press it with a key: set the key under **Key Bindings** on DQT's settings
+  page, or under Options > Key Bindings > Dyre's AddOns ("Press the target
+  button"). The button shows the key, and so does its tooltip.
+- Or click it. It is its own frame: move it with `/dqt unlock`, apart from the
+  Target Box. **Target button size** is at the top of the settings page;
+  the gold tick marks its 100% default.
+- A controller presses it through its key binding, so you don't need an
+  action bar slot. You can't put it on an action bar, and a macro cannot click
+  it (`/click` does not press AddOn buttons).
+- It changes only out of combat; anything that changes in combat is written
+  when combat ends.
+- Without Dyre's Toolkit, the button stays hidden, but its key still presses
+  it.
+
+Names that do not fit on the button show in the Target Box, greyed, under
+**Not targeted (no room)**. `/dqt list` uses the same title.
+
+**The old macro is gone.** DQT used to keep a macro, "! Target (DQT)". The
+target button replaces it: a controller can press the button through its key,
+and I played with the button alone for hours before making the switch. At your
+first login after the update, DQT deletes its own old macro once, out of combat
+(also the account macro, if that character used the account-wide option), and
+says so in chat: "DQT: The "! Target (DQT)" macro is gone, so press the target
+button or its key instead." If you had no such macro, it says nothing. It
+deletes only a macro with that exact name, so your other macros stay.
+
+## The Target Box
+
+A rounded box with a thin gold edge (on by default) shows what the target
+button does. Its header names your
 focused quest and how it is focused, "(Questie)", "(Zygor)", "(RestedXP)",
-"(OpenXP)", "(QuestTrail)", or "(Focus)"; under it is the objective you focused in Questie, or the guide's step. Then the names the macro looks for,
+"(OpenXP)", "(QuestTrail)", or "(Focus)"; under it is the objective you focused in Questie, or the guide's step. Then the names the button looks for,
 most wanted first, with each quest item and, in its own column, the drop
-rate ("-" when Questie has no rate), the names left out of the macro's 255
-letters, and your hit list. Hover over a cut-off row ("...") to read all of
+rate ("-" when Questie has no rate), the names the button has no room for, and
+your hit list. Hover over a cut-off row ("...") to read all of
 it.
 
 Each hit list name has a red X to remove it; drag a name up or down to
@@ -139,7 +185,7 @@ target (Shift-click for the exact name; with no target, a small box opens to
 type a mob's name), the red X on the right clears the hit
 list, and the middle shows how many names it has. They
 work in combat too:
-the box changes at once and the macro updates when combat ends. Click a title
+the box changes at once and the button updates when combat ends. Click a title
 to fold or open its part: the quest's name in the header, a section title,
 or "Hit list" in its bar. The plus or minus at the header's right end folds
 or opens everything. Two settings decide how the box starts at login:
@@ -156,7 +202,7 @@ it drops where you let go, with no snapping). Or move it with
 gold. The box grows and shrinks with what it shows, up to Max height in
 DQT's settings; Width sets its width and Text size only the text: a taller
 maximum shows more rows, bigger text fewer. A long list is cut, and its last row says how many more
-(`/dqt list` shows all). Opacity, and "Show the Quest Target Box" turns it
+(`/dqt list` shows all). Opacity, and "Show the Target Box" turns it
 off.
 
 ## Settings
@@ -165,21 +211,22 @@ off.
 Targeting, beside your other Dyre's AddOns; the toolkit's minimap menu opens
 them too. The settings for other AddOns (Questie, Zygor, RestedXP, OpenXP,
 QuestTrail, TomTom) are together
-under "Integrations (Experimental)". DQT needs **Dyre's Toolkit** 2.0 or later (the CurseForge app
-installs it with DQT). With an older toolkit, the macro still works, its
-settings are under Options > AddOns > Dyre's Quest Targeting, there is no
-box, and chat says once at login to update the toolkit from CurseForge.
+under "Integrations". DQT needs **Dyre's Toolkit** 2.0 or later (the CurseForge app
+installs it with DQT). With an older toolkit, its settings are under Options >
+AddOns > Dyre's Quest Targeting, there is no box, the target button stays
+hidden (its key still presses it), and chat says once at login to update the
+toolkit from CurseForge.
 
 DQT's settings are part of your **Dyre's Toolkit profile** (Dyre's Toolkit
 2.10.0 or newer): on the toolkit's settings page, copy them from another
 character or from the defaults, or export them as one line of text and import it
-on another character. That also moves the Quest Target Box's place, size, and
+on another character. That also moves the Target Box's place, size, and
 style. It applies at once, with no reload, and only out of combat. Your hit list
 and your "On a mob, also" spell stay with each character: the hit list is your
 quests' mobs, and the spell comes from that character's spellbook.
 
 **Say targeting changes in chat** (on by default): chat says when the focused
-quest changes and when a finished objective's mob leaves the macro. Turn it off
+quest changes and when a finished objective's mob leaves the target button. Turn it off
 to hide those lines. Errors, problems, and replies to your own commands still show.
 
 ## Without Questie
@@ -189,7 +236,7 @@ out; they keep their values and work again once the AddOn is installed and on.
 "Point TomTom at the focused quest" needs TomTom, and Questie, Zygor, or
 RestedXP. Without Questie, it uses only a guide step's location.
 
-- **Neither Questie nor QuestieDB:** the macro follows the game's focus (quest
+- **Neither Questie nor QuestieDB:** the target button follows the game's focus (quest
   log and map) and targets kill objectives only; `/dqt list` says QuestieDB is not
   loaded. Your hit list works as always.
 - **QuestieDB without Questie** (QuestieDB is its own AddOn): quest-item
@@ -201,23 +248,22 @@ RestedXP. Without Questie, it uses only a guide step's location.
     other way round. A Questie objective focus gives the game its quest.
     Unfocusing in Questie clears the game's focus.
   - **Point TomTom at the focused quest** (needs TomTom): points the TomTom
-    arrow at the nearest of the quest mobs the macro looks for, or at the
+    arrow at the nearest of the quest mobs the button looks for, or at the
     turn-in once the quest is done. It moves each time the focused quest or
     objective changes, an objective is done, or the quest is ready to turn
     in. It never moves at login, so a waypoint of your own stays. On a Zygor
     or RestedXP step, see those sections.
 
-  **Both are experimental: use them with caution.** They use Questie's own
-  code, not a public API, so a Questie update can stop them; the macro keeps
-  working.
+  They use Questie's own code, not a public API, so a Questie update can stop
+  them; the target button keeps working.
 
 ## With Zygor
 
 **Zygor Guides Viewer** is a separate product (its full guides are paid); DQT
 does not install it. A Zygor step often covers several quests in one area, and
 Zygor's Action Bar gives one button per name. DQT puts the whole step behind
-one macro. With Zygor installed, "Follow Zygor's current step" (under
-"Integrations (Experimental)") is on by default; without Zygor it is greyed
+one button. With Zygor installed, "Follow Zygor's current step" (under
+"Integrations") is on by default; without Zygor it is greyed
 out. DQT reads the step Zygor shows and the sticky steps shown with it (the
 sticky steps' names are the most wanted), and
 targets the mobs to kill (also "from" mobs that drop an item) and the NPCs to
@@ -235,17 +281,17 @@ the arrow goes to the nearest of the step's mobs and NPCs, or, when Questie has 
 spawns for them, the step's quest. It does not move for the step Zygor restores
 at login.
 
-**Experimental: use it with caution.** It reads Zygor's own data, not a
+It reads Zygor's own data, not a
 public API, so a Zygor update can stop it; DQT then follows your quest focus,
-and the macro keeps working.
+and the target button keeps working.
 
 ## With RestedXP
 
 With **RestedXP** installed, "Follow RestedXP's current step" (under
-"Integrations (Experimental)") is on by default; without it, it is greyed out.
+"Integrations") is on by default; without it, it is greyed out.
 RestedXP has its own targeting macro and arrow, and DQT leaves them alone. Its
-macro also uses exact names and marks what it finds. DQT's macro adds your hit
-list, your own markers, and the opener, and the box shows it all. It targets the mobs and NPCs on the current step and the
+macro also uses exact names and marks what it finds. DQT's target button adds
+your hit list, your own markers, and the opener, and the box shows it all. It targets the mobs and NPCs on the current step and the
 sticky steps, the sticky steps' first. A name whose objective is done drops out. A new step counts as a
 focus change, so the focus you change last wins; RestedXP setting the game's
 focus to a quest of its own steps does not count. At login, its step wins when
@@ -262,9 +308,9 @@ NPCs: DQT looks each name up in the step's quests in QuestieDB (English names
 only). With no match, it goes to the step's quest; on a step with no quest, the
 waypoint stays. It does not move for the step RestedXP restores at login.
 
-**Experimental: use it with caution.** It reads RestedXP's own data, not a
+It reads RestedXP's own data, not a
 public API, so a RestedXP update can stop it; DQT then follows your quest focus,
-and the macro keeps working.
+and the target button keeps working.
 
 ## With OpenXP
 
@@ -276,7 +322,7 @@ for OpenXP 2.0 and later needs a public way to read its current step, which only
 
 **OpenXP** 1.x is a free leveling guide made from RestedXP's. It keeps RestedXP's
 step engine, so DQT reads it the same way: with OpenXP 1.x installed, "Follow
-OpenXP's current step" (under "Integrations (Experimental)") is on by default;
+OpenXP's current step" (under "Integrations") is on by default;
 without OpenXP it is greyed out. Everything under [With RestedXP](#with-restedxp)
 applies, with "(OpenXP)" in the box header, `/dqt list`, and chat. OpenXP's own
 quest target buttons are left alone.
@@ -285,14 +331,14 @@ With RestedXP and OpenXP both loaded, each is its own guide: the newest step of
 either wins, unless you choose one under [Active guide](#active-guide). At login,
 RestedXP's step comes first.
 
-**Experimental: use it with caution.** It reads OpenXP's own data, not a public
+It reads OpenXP's own data, not a public
 API, so an OpenXP update can stop it; DQT then follows your quest focus, and the
-macro keeps working.
+target button keeps working.
 
 ## With QuestTrail
 
 With **QuestTrail** installed, "Follow QuestTrail's current step" (under
-"Integrations (Experimental)") is on by default; without it, it is greyed out.
+"Integrations") is on by default; without it, it is greyed out.
 QuestTrail's compass points at the next step of its plan, and DQT targets that
 step: on an objective step, that objective's mobs (or every open objective's);
 on a turn-in step, the turn-in NPC; on a step to take a quest, the NPC who gives
@@ -310,23 +356,23 @@ its own map pin, and its plan waits while it does, so with QuestTrail loaded
 every waypoint DQT sets is marked so QuestTrail leaves it alone. It does not move
 for the plan QuestTrail restores at login.
 
-**Experimental: use it with caution.** It reads QuestTrail's own data, not a
+It reads QuestTrail's own data, not a
 public API, so a QuestTrail update can stop it; DQT then follows your quest
-focus, and the macro keeps working.
+focus, and the target button keeps working.
 
 ## Active guide
 
-By default, the focus that changed last drives the macro: Questie's tracker, the
+By default, the focus that changed last drives the target button: Questie's tracker, the
 game's quest log or map, or a guide's new step. Recent Questie versions, with
 their "Follow Blizzard Super Tracking" option on, focus a quest when you accept
-it (the game focuses it when nothing else is), and that took the macro away from
-your guide's step. "Active guide" (under "Integrations (Experimental)") picks one
+it (the game focuses it when nothing else is), and that took the button away from
+your guide's step. "Active guide" (under "Integrations") picks one
 instead:
 
 - **Most Recent Focus** (the default): as above.
 - **Questie**: your quest focus only; guide steps are ignored.
 - **Zygor**, **RestedXP**, **OpenXP**, or **QuestTrail**: that guide's current step drives the
-  macro, and each new step also focuses its quest in Questie's tracker. A quest
+  button, and each new step also focuses its quest in Questie's tracker. A quest
   you focus yourself, in Questie's tracker or the game's quest log, wins until the
   guide's next step. The focus Questie and the game set by themselves when you
   accept a quest is ignored, and the guide's quest goes back to Questie's tracker.
@@ -334,19 +380,16 @@ instead:
 The list shows only the AddOns you have installed and follow. With a guide
 chosen, the box's header has a re-sync button (the round arrow), and `/dqt resync`
 and a key binding do the same: back to the guide's current step, and its quest in
-Questie's tracker. **Experimental: use it with caution.** It uses the guides' and
-Questie's own code, not a public API.
+Questie's tracker. It uses the guides' and Questie's own code, not a public
+API.
 
 ## How it works, and its limits
 
-- The macro is rewritten only out of combat and only when it changes;
-  anything that changes in combat is written when combat ends.
-- Each character has its own macro in the character tab, so each needs one
-  free character macro slot. Short of slots? **Use an account-wide macro**
-  (off by default) keeps one account macro instead, rewritten for whichever
-  character is logged in. Do not use it if you play two characters at once.
-  After switching, put the new macro on your bars and delete the old one;
-  DQT leaves the other one alone and says so.
+- The target button is rewritten only out of combat and only when it
+  changes; anything that changes in combat is written when combat ends.
+- `/dqt on` and `/dqt off` turn targeting on or off; the settings page has no
+  switch for it. While it is off, chat says at login that `/dqt on` turns it
+  back on.
 - Without QuestieDB, a kill objective's name comes from its text in the
   client's language ("Dire Condor slain: 0/8"). QuestieDB has its names in the
   client's language too. RestedXP's guide names are in English unless RestedXP
@@ -366,7 +409,7 @@ if one is missing. TESTING.md lists the in-client checks.
 Also for WoW Classic Era 1.15.9 (Interface 11509, in the TOC). Anniversary is
 not in the TOC, so tick "Load out of date AddOns" there. Those clients have no
 quest focus of their own, so DQT follows Questie's tracker focus there.
-Without Questie, quest targeting is off, but the macro and the box still keep
+Without Questie, quest targeting is off, but the target button and the box still keep
 your hit list, and chat says so at login.
 
 ## Support

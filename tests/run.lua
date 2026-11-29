@@ -105,6 +105,23 @@ local function fixture(options)
     end}
     env.GetTime = function() return state.now end
     env.InCombatLockdown = function() return state.combat end
+    -- Key bindings: state.bindingKeys[action] is the key bound to it; the list holds
+    -- the bindings the game knows, in order (Bindings.xml's names).
+    state.bindingKeys = options.bindingKeys or {}
+    state.bindingList = {"DQT_ADD_TARGET", "DQT_ADD_TARGET_EXACT", "DQT_REMOVE_TARGET", "DQT_CLEAR_HIT_LIST",
+        "DQT_RESYNC",
+        "CLICK DyresQuestTargetingButton:LeftButton"}
+    env.GetBindingKey = function(action) return state.bindingKeys[action] end
+    -- As the client: "SHIFT-F" abbreviated is "S-F".
+    env.GetBindingText = function(key, abbreviate)
+        if abbreviate then return (key:gsub("SHIFT%-", "S-"):gsub("CTRL%-", "C-")) end
+        return (key:gsub("SHIFT%-", "Shift-"))
+    end
+    env.GetNumBindings = function() return #state.bindingList end
+    env.GetBinding = function(index) return state.bindingList[index] end
+    if not options.noKeybindRow then
+        env.CreateKeybindingEntryInitializer = function(index) return {bindingIndex = index} end
+    end
     env.issecretvalue = function(value) return state.secrets[value] == true end
     env.C_Timer = {After = function(seconds, callback)
         state.timers[#state.timers + 1] = {at = state.now + seconds, callback = callback}
@@ -422,15 +439,40 @@ local function fixture(options)
         macro.name, macro.icon, macro.body = name, icon, body
         state.writes = state.writes + 1
     end
-    function state.macro()
-        for _, macro in ipairs(state.character) do
-            if macro.name == MACRO then return macro.body end
+    env.DeleteMacro = function(index)
+        if state.combat then error("DeleteMacro in combat") end
+        if index > ACCOUNT_SLOTS then
+            table.remove(state.character, index - ACCOUNT_SLOTS)
+        else
+            table.remove(state.account, index)
         end
+        state.deletes = (state.deletes or 0) + 1
     end
-    function state.accountMacro()
-        for _, macro in ipairs(state.account) do
-            if macro.name == MACRO then return macro.body end
+    -- The target button's targeting text as written (the macro is gone, 1.9.0).
+    function state.buttonText()
+        local button = env.DyresQuestTargetingButton
+        return button and button:GetAttribute("*macrotext1")
+    end
+    -- The same text in the old macro's order, for the many tests about which names
+    -- are targeted and in what order: the target lines least wanted first, without
+    -- the live-first condition. The button's own order has its own tests
+    -- (state.buttonText).
+    function state.macro()
+        local text = state.buttonText()
+        if not text then return nil end
+        local before, names, after = {}, {}, {}
+        for line in (text .. "\n"):gmatch("(.-)\n") do
+            if line:find("^/targetexact ") or line:find("^/tar ") then
+                table.insert(names, 1, (line:gsub("%[noexists%]%[dead%] ", "", 1)))
+            elseif #names == 0 then
+                before[#before + 1] = line
+            else
+                after[#after + 1] = line
+            end
         end
+        for _, line in ipairs(names) do before[#before + 1] = line end
+        for _, line in ipairs(after) do before[#before + 1] = line end
+        return table.concat(before, "\n")
     end
 
     -- The player's target.
@@ -583,13 +625,29 @@ local function fixture(options)
             local scale = self:GetEffectiveScale()
             return x / scale, y / scale
         end
-        function frame:Show() self.shown = true end
-        function frame:Hide() self.shown = false end
-        function frame:SetShown(value) self.shown = value == true end
+        -- As the client: a secure frame does not change in combat.
+        local function Guard(name)
+            if state.combat and frame:IsProtected() then error(name .. " on a protected frame in combat") end
+        end
+        function frame:Show() Guard("Show") self.shown = true end
+        function frame:Hide() Guard("Hide") self.shown = false end
+        function frame:SetShown(value) Guard("SetShown") self.shown = value == true end
         function frame:IsShown() return self.shown end
-        function frame:IsProtected() return false end
+        function frame:IsProtected() return self.template == "SecureActionButtonTemplate" end
+        function frame:SetAttribute(name, value)
+            Guard("SetAttribute")
+            self.attributes = self.attributes or {}
+            self.attributes[name] = value
+        end
+        function frame:GetAttribute(name) return self.attributes and self.attributes[name] end
         function frame:SetPoint(...) self.points[#self.points + 1] = {...} end
         function frame:ClearAllPoints() self.points = {} end
+        function frame:GetPoint(index)
+            local point = self.points[index or 1]
+            if not point then return nil end
+            if type(point[2]) == "table" then return point[1], point[2], point[3], point[4], point[5] end
+            return point[1], self.parent, point[1], point[2], point[3]
+        end
         function frame:SetText(text) self.text = text end
         function frame:GetText() return self.text end
         function frame:SetFont(file, size, flags) self.font = {file, size, flags} end
@@ -690,8 +748,8 @@ local function fixture(options)
         chunk(ADDON, namespace)
     end
     state.dqt, state.env = namespace, env
-    -- Most tests look at an open hit list; options.realDefaults keeps DQT's
-    -- own default (the hit list starts folded).
+    -- Most tests look at an open hit list; options.realDefaults keeps DQT's own
+    -- default (the hit list starts folded).
     local saved = options.saved
     if not options.realDefaults and (saved == nil or type(saved) == "table") then
         saved = saved or {}
@@ -744,33 +802,32 @@ end
 local CONDOR_QUEST = {[101] = {title = "The Condor Hunt", objectives = {
     objective("0/8 Dire Condor slain"), objective("Tarantula slain: 2/5")}}}
 
-test("logs in with a banner and makes the character macro", function()
+test("logs in with a banner; the target button targets, and no macro is made", function()
     local state = fixture()
-    contains(state.messages[1], "DQT: Dyre's Quest Targeting 1.8.3 by Dyre")
-    equal(state.said("Ready."), true)
+    contains(state.messages[1], "DQT: Dyre's Quest Targeting 1.9.0 by Dyre")
+    equal(state.said("Ready. Press the target button or its key"), true)
     equal(state.dqt.available, true)
     contains(state.macro(), "nothing to target")
-    equal(state.said("Made the character macro"), true)
+    equal(#state.character + #state.account, 0, "no macro is made")
 end)
 
 test("welcome: the banner follows Dyre's Toolkit's switch; problems always show", function()
     for _, options in ipairs({{noToolkit = true}, {showWelcome = "absent"}, {showWelcome = true}}) do
         local state = fixture(options)
-        equal(state.said("Dyre's Quest Targeting 1.8.3 by Dyre"), true)
+        equal(state.said("Dyre's Quest Targeting 1.9.0 by Dyre"), true)
         equal(state.said("Ready."), true)
     end
     local state = fixture({showWelcome = false})
-    equal(state.said("Dyre's Quest Targeting 1.8.3"), false)
+    equal(state.said("Dyre's Quest Targeting 1.9.0"), false)
     equal(state.said("Ready."), false)
     equal(state.dqt.available, true)
-    equal(state.said("Made the character macro"), true)
     -- The real switch, when the toolkit in use has it (2.14.0 or later).
     state = fixture({toolkitDB = {welcome = false}})
     if state.toolkit.ShowWelcome then
-        equal(state.said("Dyre's Quest Targeting 1.8.3"), false)
+        equal(state.said("Dyre's Quest Targeting 1.9.0"), false)
     end
     state = fixture({oldToolkit = true, showWelcome = false})
-    equal(state.said("Dyre's Quest Targeting 1.8.3"), false)
+    equal(state.said("Dyre's Quest Targeting 1.9.0"), false)
     equal(state.said("install or update it from CurseForge"), true)
 end)
 
@@ -915,7 +972,7 @@ test("a finished objective's names leave the macro, with a word in chat", functi
     state.emit("QUEST_WATCH_UPDATE", 246)
     state.advance()
     equal(state.last(), "DQT: Redridge Mongrel removed: Quest Assessing the Threat objective completed. "
-        .. "Use /dqt add if you want to keep targeting them. The macro updates after combat.")
+        .. "Use /dqt add if you want to keep targeting them. The target button updates after combat.")
     contains(state.macro(), "Redridge Mongrel", "nothing is written in combat")
     state.combat = false
     state.emit("PLAYER_REGEN_ENABLED")
@@ -1063,12 +1120,12 @@ test("sync does nothing while Follow Questie's tracker focus is off, or without 
     equal(bare.focusSets, nil, "the game's focus is left alone")
 end)
 
-test("every integration setting sits under the experimental Integrations heading", function()
+test("every integration setting sits under the Integrations heading; none says experimental", function()
     local state = fixture()
     local list = state.registered.initializers
     local heading
     for index, object in ipairs(list) do
-        if object.header == "Integrations (Experimental)" then heading = index end
+        if object.header == "Integrations" then heading = index end
     end
     local INTEGRATIONS = {"DQT_QUESTIE_FOCUS", "DQT_ZYGOR_FOCUS", "DQT_RXP_FOCUS", "DQT_OXP_FOCUS", "DQT_QTR_FOCUS",
         "DQT_ACTIVE_GUIDE",
@@ -1082,11 +1139,13 @@ test("every integration setting sits under the experimental Integrations heading
             or variable == "DQT_OXP_FOCUS" or variable == "DQT_QTR_FOCUS", false,
             "the main section keeps only the macro's own settings")
     end
-    for offset = 1, #INTEGRATIONS do
-        lacks(list[heading + offset].setting.name, "xperimental", "the heading says it")
+    for _, object in ipairs(list) do
+        local text = tostring(object.header) .. " " .. tostring(object.setting and object.setting.name)
+            .. " " .. tostring(object.tooltip)
+        lacks(text, "xperimental", "author, 2026-11-28: \"we've proven these work well\"")
+        lacks(text, "caution")
     end
     equal(list[heading + 2].setting.name, "Follow Zygor's current step")
-    contains(list[heading + 5].tooltip, "Use with caution.")
     equal(list[heading + 3].setting.name, "Follow RestedXP's current step")
     local bare = fixture({noSectionHeaders = true})
     equal(bare.settings.DQT_SYNC_FOCUS.name, "Keep Questie's and the game's focus in sync",
@@ -1168,16 +1227,17 @@ test("classic: titles and completion come from the older quest log", function()
     equal(state.said("Focused quest: Silk (Questie's focus) (ready to turn in)"), true)
 end)
 
-test("classic: without any quest focus, DQT keeps the hit list in the macro; quest targeting is off", function()
+test("classic: without any quest focus, DQT keeps the hit list on the button; quest targeting is off", function()
     local state = fixture({classic = true, quests = TWO_QUESTS})
     equal(state.dqt.available, true, "not disabled: the hit list still works")
     equal(state.said("Ready."), true)
     equal(state.said("This client has no quest focus of its own, and Questie is not loaded, so quest targeting is "
-        .. "off; the macro keeps your hit list. Install Questie from CurseForge to target your quests."), true)
+        .. "off; the target button targets your hit list. Install Questie from CurseForge to target your "
+        .. "quests."), true)
     contains(state.macro(), "nothing to target", "no quest names")
     state.target = "Goretusk"
     state.slash("add")
-    contains(state.macro(), "/tar Goretusk", "the hit list goes into the macro")
+    contains(state.macro(), "/tar Goretusk", "the hit list goes on the button")
     equal(state.dqt.box.shown, true, "the box shows the hit list")
     local header
     for _, child in ipairs(state.dqt.box.children) do
@@ -1186,19 +1246,17 @@ test("classic: without any quest focus, DQT keeps the hit list in the macro; que
     equal(header.full, "No quest focus: install Questie")
     state.clear()
     state.slash("list")
-    equal(state.said("No quest focus on this client without Questie: the macro uses your hit list."), true)
+    equal(state.said("No quest focus on this client without Questie: the target button uses your hit list."),
+        true)
 end)
 
-test("classic: a fresh character with no focus and no hit list gets the macro at login", function()
+test("classic: a fresh character with no focus and no hit list gets no macro; the button targets nothing yet", function()
     for _, options in ipairs({{classic = true, questie = {}}, {classic = true}}) do
         options.quests, options.realDefaults = TWO_QUESTS, true
         local state = fixture(options)
-        equal(#state.character, 1, "the character macro is made at login")
-        equal(state.character[1].name, "! Target (DQT)")
-        equal(state.character[1].icon, 132177, "Hunter Marksman, by file ID as Era's Macro window passes it")
-        equal(state.character[1].body, "// Dyre's Quest Targeting: nothing to target. /dqt add <name> adds one.")
-        equal(#state.account, 0)
-        equal(state.said("Made the character macro"), true)
+        equal(#state.character + #state.account, 0, "no macro is made")
+        equal(state.buttonText(), "// Dyre's Quest Targeting: nothing to target. /dqt add <name> adds one.")
+        equal(state.env.DyresQuestTargetingButton.icon.texture, 132177, "Hunter Marksman")
     end
 end)
 
@@ -1319,7 +1377,7 @@ test("with QuestieDB, item objectives target the mobs that drop the item", funct
     equal(state.said("Tarantula (drops a quest item: Tarantula Silk)"), true)
     state.slash("debug")
     equal(state.said("dropped by Tarantula, Giant Tarantula, Cave Tarantula, Venomous Tarantula "
-        .. "(4; the macro uses the best 6)"), true, "debug lists every dropper")
+        .. "(4; the button uses the best 6)"), true, "debug lists every dropper")
 end)
 
 local SILK = {[101] = {title = "Silk", objectives = {objective("Tarantula Silk: 0/6", "item")}}}
@@ -1396,20 +1454,21 @@ test("an older QuestieDB contract is not used", function()
     equal(state.said("does not support contract 4"), true)
 end)
 
-test("when the macro is full, the least important names are left out", function()
+test("when the target button is full, the least important names are left out", function()
     local list = {}
-    for index = 1, 12 do
+    for index = 1, 30 do
         list[index] = objective("Very Long Named Creature Number " .. index .. " slain: 0/1")
     end
     local state = fixture({focus = 5, quests = {[5] = {title = "Many", objectives = list}}})
+    equal(#state.buttonText() <= state.dqt.BUTTON_LIMIT, true)
     local body = state.macro()
-    equal(#body <= 255, true)
     contains(body, "Number 1\n", "the first objective is kept")
-    lacks(body, "Number 12", "the last objective is left out")
+    lacks(body, "Number 30", "the last objective is left out")
     contains(body, "/targetlasttarget [dead]")
     state.clear()
     state.slash("list")
-    equal(state.said("No room in the macro for Very Long Named Creature Number 12"), true)
+    equal(state.said("Not targeted (no room):"), true)
+    equal(state.said("  Very Long Named Creature Number 30"), true)
 end)
 
 test("in combat the macro waits, then is written when combat ends", function()
@@ -1476,18 +1535,28 @@ end)
 local function bindings()
     local text = assert(io.open("Bindings.xml", "rb")):read("*a")
     local found = {}
-    for attributes, body in text:gmatch("<Binding%s+(.-)>(.-)</Binding>") do
+    -- A tag with a body (Lua to run), then the self-closing ones (CLICK bindings).
+    for attributes, body in text:gmatch("<Binding%s+([^/>]-)>(.-)</Binding>") do
         found[#found + 1] = {name = attributes:match('name="([^"]+)"'),
             header = attributes:match('header="([^"]+)"'), category = attributes:match('category="([^"]+)"'),
             body = body}
     end
+    for attributes in text:gmatch("<Binding%s+([^>]-)/>") do
+        found[#found + 1] = {name = attributes:match('name="([^"]+)"'), header = attributes:match('header="([^"]+)"'),
+            category = attributes:match('category="([^"]+)"'), runOnUp = attributes:match('runOnUp="([^"]+)"')}
+    end
     return found
 end
 
-test("key bindings: add, add exact, and remove the target, and re-sync, through /dqt; each is named", function()
+test("key bindings: add, add exact, remove, clear, and re-sync, through /dqt; each is named", function()
     local found = bindings()
-    equal(#found, 4)
+    equal(#found, 6)
     equal(found[1].header, "DYRESQUESTTARGETING", "one header, on the first")
+    local click = table.remove(found)
+    equal(click.name, "CLICK DyresQuestTargetingButton:LeftButton", "the target button's key")
+    equal(click.runOnUp, "true", "pressed on the release, as the button acts")
+    equal(click.category, "Dyre's AddOns")
+    equal(click.header, nil)
     for _, binding in ipairs(found) do
         -- The category names the Key Bindings section (Keybindings.lua GetBindingCategoryName:
         -- a global's text, else the string itself); a header only makes a blank gap.
@@ -1495,6 +1564,7 @@ test("key bindings: add, add exact, and remove the target, and re-sync, through 
     end
     local state = fixture()
     equal(state.env.BINDING_HEADER_DYRESQUESTTARGETING, "Dyre's Quest Targeting")
+    equal(state.env["BINDING_NAME_" .. click.name], "Press the target button")
     local run = {}
     for _, binding in ipairs(found) do
         equal(type(state.env["BINDING_NAME_" .. binding.name]), "string", binding.name .. " has a name to show")
@@ -1520,21 +1590,376 @@ test("key bindings: add, add exact, and remove the target, and re-sync, through 
     lacks(state.macro(), "Kobold", "the macro waits for the end of combat")
     run.DQT_RESYNC()
     contains(state.last(), "DQT: Re-sync needs an active guide", "as /dqt resync")
+    state.combat = false
+    state.emit("PLAYER_REGEN_ENABLED")
+    contains(state.macro(), "/tar Kobold\n")
+    run.DQT_CLEAR_HIT_LIST()
+    equal(#state.env.DyresQuestTargetingDB.added, 0, "as /dqt reset: the whole hit list goes")
+    lacks(state.macro(), "Mangy Wolf")
+    lacks(state.macro(), "Kobold")
+end)
+
+local BUTTON_BINDING = "CLICK DyresQuestTargetingButton:LeftButton"
+
+-- Twelve hit list names of 20 letters: more than the macro's 255 letters hold.
+local function longHitList(state)
+    local names = {}
+    for index = 1, 12 do
+        names[index] = string.format("Long Mob Name Num %02d", index)
+        state.slash("add_exact " .. names[index])
+    end
+    return names
+end
+
+test("target button: a named secure button holds the targeting lines", function()
+    local state = fixture()
+    local button = state.env.DyresQuestTargetingButton
+    equal(button.template, "SecureActionButtonTemplate")
+    equal(button:GetAttribute("type"), "macro")
+    equal(button:GetAttribute("useOnKeyDown"), false, "acts on the release, as its binding")
+    equal(button.shown, true, "shown by default, with Dyre's Toolkit")
+    local names = longHitList(state)
+    local text = button:GetAttribute("*macrotext1")
+    equal(text:sub(1, 13), "/cleartarget\n")
+    equal(text:sub(-24), "/targetlasttarget [dead]", "the same go-back line last")
+    contains(text, "/tm [harm,nodead] !8")
+    for index, name in ipairs(names) do
+        -- The newest is the most wanted: first, with no condition.
+        local condition = index < #names and "[noexists][dead] " or ""
+        contains(text, "/targetexact " .. condition .. name .. "\n", "every name fits on the button")
+    end
+    equal(#text <= 1023, true)
+    equal(#state.dqt.current.dropped, 0, "nothing left out")
+end)
+
+test("target button: in combat its text and its showing wait for the end of combat", function()
+    local state = fixture()
+    local button = state.env.DyresQuestTargetingButton
+    state.combat = true
+    state.slash("add_exact Kobold Miner")
+    lacks(button:GetAttribute("*macrotext1"), "Kobold Miner", "nothing secure changes in combat")
+    state.slash("off")
+    equal(button.shown, true)
+    state.combat = false
+    state.emit("PLAYER_REGEN_ENABLED")
+    contains(button:GetAttribute("*macrotext1"), "/targetexact Kobold Miner\n")
+    equal(button.shown, false, "off hides the button")
+    state.slash("on")
+    equal(button.shown, true)
+end)
+
+test("target button: it shows its key, on the button and in its tooltip", function()
+    local state = fixture({bindingKeys = {[BUTTON_BINDING] = "SHIFT-F"}})
+    local button = state.env.DyresQuestTargetingButton
+    equal(button.hotKey.text, "S-F", "the game's short form")
+    state.env.GameTooltip = {lines = {}}
+    local tip = state.env.GameTooltip
+    function tip:SetOwner(owner) self.owner = owner end
+    function tip:SetText(text) self.text = text end
+    function tip:AddLine(text) self.lines[#self.lines + 1] = text end
+    function tip:Show() self.shown = true end
+    function tip:Hide() self.shown = false end
+    button.scripts.OnEnter(button)
+    equal(tip.text, "Dyre's Quest Targeting")
+    equal(tip.lines[#tip.lines], "Key: Shift-F")
+    state.bindingKeys[BUTTON_BINDING] = "CTRL-G"
+    state.emit("UPDATE_BINDINGS")
+    equal(button.hotKey.text, "C-G", "a new key shows at once")
+    state.bindingKeys[BUTTON_BINDING] = nil
+    state.emit("UPDATE_BINDINGS")
+    equal(button.hotKey.text, "")
+    tip.lines = {}
+    button.scripts.OnEnter(button)
+    contains(tip.lines[#tip.lines], "No key bound. Set one in DQT's settings")
+end)
+
+test("settings: the button's size leads the page; nothing about a macro; every key binding is last", function()
+    local state = fixture()
+    local list = state.registered.initializers
+    local keys
+    for index, object in ipairs(list) do
+        equal(object.header == "Target Button", false, "no Target Button section any more")
+        if object.header == "Key Bindings" then keys = index end
+    end
+    for _, object in ipairs(list) do
+        equal(object.setting ~= nil and object.setting.variable == "DQT_ENABLED", false,
+            "no on/off switch: /dqt on and /dqt off only")
+    end
+    for _, object in ipairs(list) do
+        local text = (object.setting and (object.setting.name .. " " .. tostring(object.tooltip)) or "")
+            .. " " .. tostring(object.header) .. " " .. tostring(object.button)
+        equal(text:lower():find("macro") == nil or text:find("RestedXP's own targeting macro") ~= nil, true,
+            "no setting or tooltip names the macro: " .. text)
+    end
+    for _, object in ipairs(list) do
+        local variable = object.setting and object.setting.variable
+        equal(variable ~= "DQT_TARGET_MODE" and variable ~= "DQT_ACCOUNT_MACRO", true, "no macro setting")
+    end
+    equal(list[1].setting.name, "Target button size")
+    equal(list[1].setting.variable, "DYRE_DYRESQUESTTARGETING_BUTTON_SCALE", "the toolkit's variable name")
+    equal(list[1].setting.default, 100, "the default tick at 100%")
+    list[1].setting:SetValue(150)
+    equal(state.dqt.targetButton:GetSetting("scale"), 150, "the slider sizes the button")
+    equal(list[2].setting.variable, "DQT_MARK", "no Reset row: then what the button does")
+    equal(list[2].setting.name, "Mark targets")
+    local off = fixture({saved = {enabled = false}})
+    equal(off.said("DQT: Off: targeting does not change. /dqt on turns it back on."), true,
+        "off at login: chat says how to turn it back on")
+    equal(list[keys + 1].bindingIndex, 6, "the target button's key first")
+    for offset = 2, 6 do
+        equal(list[keys + offset].bindingIndex, offset - 1, "then add, add exact, remove, clear, re-sync")
+    end
+    equal(list[keys + 7], nil, "the key bindings are last")
+    local bare = fixture({noKeybindRow = true})
+    for _, object in ipairs(bare.registered.initializers) do
+        equal(object.bindingIndex, nil, "without the game's row, the key is set under Key Bindings only")
+        equal(object.header == "Key Bindings", false, "and no heading")
+    end
+end)
+
+test("target button: without Dyre's Toolkit it stays hidden, and its key still has the text", function()
+    local state = fixture({noToolkit = true, quests = TWO_QUESTS, focus = 1})
+    local button = state.env.DyresQuestTargetingButton
+    equal(button.shown, false)
+    contains(button:GetAttribute("*macrotext1"), "/targetexact Boar\n")
+end)
+
+test("target button: most wanted first, each later name only with no target or a corpse", function()
+    local state = fixture({quests = TWO_QUESTS, focus = 2})
+    state.slash("add_exact Kobold Miner")
+    state.slash("add Defias")
+    local text = state.env.DyresQuestTargetingButton:GetAttribute("*macrotext1")
+    equal(text, table.concat({"/cleartarget", "/tar Defias", "/targetexact [noexists][dead] Kobold Miner",
+        "/targetexact [noexists][dead] Wolf", "/targetexact [noexists][dead] Bear", "/tm [harm,nodead] !8; "
+        .. "[exists,noharm,nodead] !4", "/targetlasttarget [dead]"}, "\n"))
+    equal(state.macro(), table.concat({"/cleartarget", "/targetexact Bear", "/targetexact Wolf",
+        "/targetexact Kobold Miner", "/tar Defias", "/tm [harm,nodead] !8; [exists,noharm,nodead] !4",
+        "/targetlasttarget [dead]"}, "\n"), "the macro keeps its own order: the last line that finds a unit wins")
+end)
+
+test("target button: the build counts the condition when the button is full", function()
+    local targets = {}
+    for index = 1, 40 do
+        targets[index] = {name = string.format("Long Mob Name Num %02d", index), exact = true}
+    end
+    local state = fixture()
+    local built = state.dqt.BuildMacro(targets, state.env.DyresQuestTargetingDB, 1023, true)
+    equal(#built.body <= 1023, true)
+    equal(#built.dropped > 0, true, "40 names do not fit")
+    equal(built.kept[#built.kept].name, "Long Mob Name Num 40", "the most wanted is kept")
+    contains(built.body, "/cleartarget\n/targetexact Long Mob Name Num 40\n")
+end)
+
+test("target button: right-click adds your target, Shift-right-click removes it; a modified key still targets", function()
+    local state = fixture()
+    state.target = "Kobold Miner"
+    local button = state.env.DyresQuestTargetingButton
+    equal(button:GetAttribute("macrotext2"), "/dqt add")
+    equal(button:GetAttribute("shift-macrotext2"), "/dqt remove")
+    equal(button:GetAttribute("macrotext"), nil, "no text for every button: the left button's is *macrotext1")
+    equal(button:GetAttribute("shift-macrotext1"), nil, "Shift with the left button (a Shift-F key) targets")
+    state.slash((button:GetAttribute("macrotext2"):gsub("^/dqt ", "")))
+    contains(button:GetAttribute("*macrotext1"), "Kobold Miner")
+    state.slash((button:GetAttribute("shift-macrotext2"):gsub("^/dqt ", "")))
+    lacks(button:GetAttribute("*macrotext1"), "Kobold Miner")
+    state.env.GameTooltip = {lines = {}}
+    local tip = state.env.GameTooltip
+    function tip:SetOwner() end
+    function tip:SetText() end
+    function tip:AddLine(text) self.lines[#self.lines + 1] = text end
+    function tip:Show() end
+    button.scripts.OnEnter(button)
+    local said = table.concat(tip.lines, "\n")
+    contains(said, "Right-click: add your target to the hit list.")
+    contains(said, "Shift-right-click: remove your target from the hit list.")
+end)
+
+test("texture paths in Lua strings use doubled backslashes", function()
+    for _, file in ipairs({"Macro.lua", "Box.lua", "Options.lua", "Core.lua"}) do
+        local handle = assert(io.open(file, "rb"))
+        local text = handle:read("*a")
+        handle:close()
+        equal(text:find('"Interface\\[^\\]'), nil, file .. ": a single backslash drops out of the path")
+    end
+end)
+
+test("without Dyre's Toolkit the button stays hidden, its key still targets, and no macro is made", function()
+    local bare = fixture({noToolkit = true, quests = TWO_QUESTS, focus = 2})
+    local button = bare.env.DyresQuestTargetingButton
+    equal(button.shown, false, "hidden: no toolkit to place it")
+    contains(bare.buttonText(), "/targetexact Wolf", "its key presses it, so its text is kept up to date")
+    equal(#bare.character + #bare.account, 0, "no macro instead")
+    equal(bare.said("needs Dyre's Toolkit"), true, "the existing line says what to install")
+end)
+
+test("old settings: the macro's choices are dropped on load, also from a profile", function()
+    local state = fixture({saved = {showButton = false, targetMode = "macro", accountMacro = false}})
+    local db = state.env.DyresQuestTargetingDB
+    equal(db.targetMode, nil)
+    equal(db.showButton, nil)
+    equal(db.accountMacro, nil)
+    equal(state.env.DyresQuestTargetingButton.shown, true, "the button shows")
+    local part = state.dqt.SanitizeDB({targetMode = "both", accountMacro = true, showButton = true})
+    equal(part.targetMode, nil)
+    equal(part.accountMacro, nil)
+    equal(part.showButton, nil)
+    contains(table.concat(state.dqt.PROFILE_CHARACTER_KEYS, ","), "oldMacroRemoved,removeAccountMacro",
+        "whether the old macro was deleted stays with the character")
+end)
+
+test("old macro: DQT's macros are deleted once, by exact name, with one chat line", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101, characterMacros = {
+        {name = "mine", body = "/say hi"}, {name = MACRO, body = "/cleartarget"},
+        {name = OLD_MACRO, body = "/cleartarget"}, {name = "! Target (DQT) 2", body = "/say keep"}},
+        accountMacros = {{name = MACRO, body = "/say account"}}})
+    equal(#state.character, 2, "both of DQT's names deleted")
+    equal(state.character[1].name, "mine")
+    equal(state.character[2].name, "! Target (DQT) 2", "only the exact names")
+    equal(state.account[1].body, "/say account", "the account macro is left alone without the account option")
+    equal(state.said("DQT: The \"! Target (DQT)\" macro is gone, so press the target button or its key "
+        .. "instead."), true)
+    equal(state.env.DyresQuestTargetingDB.oldMacroRemoved, true)
+    -- Once: a macro of that name made later is the player's own.
+    state.clear()
+    state.character[#state.character + 1] = {name = MACRO, body = "/say mine now"}
+    state.slash("add Wolf")
+    state.slash("on")
+    equal(state.character[3].name, MACRO, "kept")
+    equal(state.said("macro is gone"), false, "told once")
+end)
+
+test("old macro: the account macro goes too when this character used the account option", function()
+    local state = fixture({saved = {accountMacro = true}, accountMacros = {{name = "a1", body = ""},
+        {name = MACRO, body = "/cleartarget"}}})
+    equal(#state.account, 1)
+    equal(state.account[1].name, "a1")
+    equal(state.said("macro is gone"), true)
+    equal(state.env.DyresQuestTargetingDB.removeAccountMacro, nil, "done")
+    equal(state.env.DyresQuestTargetingDB.accountMacro, nil)
+end)
+
+test("old macro: none there says nothing; in combat the delete waits for the end of combat", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101})
+    equal(state.said("macro is gone"), false, "nothing to delete, nothing said")
+    equal(state.env.DyresQuestTargetingDB.oldMacroRemoved, true)
+    local db = state.env.DyresQuestTargetingDB
+    db.oldMacroRemoved = nil
+    state.character[1] = {name = MACRO, body = "/cleartarget"}
+    state.combat = true
+    state.dqt.RemoveOldMacros()
+    equal(#state.character, 1, "macros change only out of combat")
+    equal(db.oldMacroRemoved, nil)
+    state.combat = false
+    state.emit("PLAYER_REGEN_ENABLED")
+    equal(#state.character, 0, "deleted when combat ends")
+    equal(state.said("macro is gone"), true)
+end)
+
+-- The box's top edge, from its one CENTER point on UIParent's bottom left.
+local function boxTop(state)
+    local _, _, _, _, y = state.dqt.box:GetPoint(1)
+    return y + state.dqt.box.height / 2
+end
+
+test("first place: with no saved place, the button goes left of the box, top edges level, saved once", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101,
+        saved = {box = {position = {point = "CENTER", relativePoint = "BOTTOMLEFT", x = 600, y = 500}}}})
+    local db = state.env.DyresQuestTargetingDB
+    local position = db.button.position
+    equal(type(position), "table", "saved, as a drag saves it")
+    equal(position.point .. " " .. position.relativePoint, "CENTER BOTTOMLEFT")
+    equal(position.x, 600 - 120 - 20 - 18, "left of the box, the snap gap apart")
+    equal(position.y, boxTop(state) - 18, "its top level with the box's top")
+    local point = state.env.DyresQuestTargetingButton.points[1]
+    equal(point[1] .. " " .. point[3], "CENTER BOTTOMLEFT")
+    equal(point[4], position.x)
+    equal(db.buttonPlaced, true)
+    contains(table.concat(state.dqt.PROFILE_CHARACTER_KEYS, ","), "buttonPlaced")
+    -- Once: the box moved later does not take the button with it.
+    state.dqt.box:ClearAllPoints()
+    state.dqt.box:SetPoint("CENTER", state.env.UIParent, "BOTTOMLEFT", 300, 300)
+    state.slash("add Wolf")
+    equal(db.button.position.x, 600 - 120 - 20 - 18, "stays where it is")
+    -- /dqt reset_box: the box to its first place, the button beside it again.
+    state.slash("reset_box")
+    -- The box's first place: TOPRIGHT, 240 in and 220 down from the screen's top right.
+    equal(db.button.position.x, 1000 - 240 - 240 - 20 - 18, "beside the box's first place")
+    equal(db.button.position.y, 800 - 220 - 18)
+end)
+
+test("first place: the toolkit's own layout code counts the button and the box as snapped", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101,
+        saved = {box = {position = {point = "CENTER", relativePoint = "BOTTOMLEFT", x = 600, y = 500}}}})
+    local button, box = state.env.DyresQuestTargetingButton, state.dqt.box
+    -- Shift-drag the button, unlocked: Layout.lua's SnappedGroup finds the box, which
+    -- then follows, anchored to the button.
+    state.toolkit.Unlock()
+    state.shift = true
+    state.toolkit.BeginDrag(button)
+    local point = box.points[#box.points]
+    equal(point[2], button, "the box follows the button: snapped")
+    state.toolkit.EndDrag(button)
+    state.shift = false
+    state.toolkit.Lock()
+end)
+
+test("first place: a button the player moved keeps its place", function()
+    local saved = {point = "CENTER", relativePoint = "BOTTOMLEFT", x = 100, y = 120}
+    local state = fixture({quests = CONDOR_QUEST, focus = 101, saved = {button = {position = saved},
+        box = {position = {point = "CENTER", relativePoint = "BOTTOMLEFT", x = 600, y = 500}}}})
+    local position = state.env.DyresQuestTargetingDB.button.position
+    equal(position.x .. "," .. position.y, "100,120")
+    equal(state.env.DyresQuestTargetingDB.buttonPlaced, true)
+end)
+
+test("first place: a box near the left edge puts the button on its right", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101,
+        saved = {box = {position = {point = "CENTER", relativePoint = "BOTTOMLEFT", x = 140, y = 500}}}})
+    local position = state.env.DyresQuestTargetingDB.button.position
+    equal(position.x, 140 + 120 + 20 + 18, "the left side would be off screen")
+    equal(position.y, boxTop(state) - 18)
+end)
+
+test("first place: with the box hidden, the button keeps its fixed default, once", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101, saved = {showBox = false,
+        box = {position = {point = "CENTER", relativePoint = "BOTTOMLEFT", x = 600, y = 500}}}})
+    local db = state.env.DyresQuestTargetingDB
+    equal(db.button.position, nil, "the toolkit's fixed default")
+    equal(db.buttonPlaced, true)
+    state.settings.DQT_SHOW_BOX:SetValue(true)
+    equal(db.button.position, nil, "the box shown later does not move it")
+    -- In combat nothing secure moves; a fresh character waits for the next rebuild.
+    local fresh = fixture({quests = CONDOR_QUEST, focus = 101,
+        saved = {box = {position = {point = "CENTER", relativePoint = "BOTTOMLEFT", x = 600, y = 500}}}})
+    fresh.env.DyresQuestTargetingDB.buttonPlaced, fresh.env.DyresQuestTargetingDB.button.position = nil, nil
+    fresh.combat = true
+    fresh.dqt.PlaceTargetButton()
+    equal(fresh.env.DyresQuestTargetingDB.button.position, nil, "not in combat")
+    fresh.combat = false
+    fresh.emit("PLAYER_REGEN_ENABLED")
+    fresh.advance()
+    equal(type(fresh.env.DyresQuestTargetingDB.button.position), "table", "placed at the next rebuild")
+end)
+
+test("target button: debug says its state", function()
+    local state = fixture({bindingKeys = {[BUTTON_BINDING] = "SHIFT-F"}})
+    state.slash("debug")
+    equal(state.said("debug button shown=true widget=true key=Shift-F letters="), true)
 end)
 
 test("names with ; or too long to fit are refused", function()
     local state = fixture()
     state.slash("add Wolf; Boar")
     equal(state.last(), "DQT: A name cannot contain \";\" or a line break.")
-    state.slash("add " .. string.rep("x", 200))
-    contains(state.last(), "is too long to fit in the macro.")
+    state.slash("add " .. string.rep("x", state.dqt.MaxNameLength() + 1))
+    contains(state.last(), "is too long to target.")
     equal(#state.env.DyresQuestTargetingDB.added, 0)
     local longest = string.rep("y", state.dqt.MaxNameLength())
     state.env.DyresQuestTargetingDB.opener = string.rep("z", state.dqt.MAX_OPENER_LENGTH)
     state.slash("add_exact " .. longest)
     contains(state.macro(), longest, "the longest allowed name fits with every line on")
     contains(state.macro(), "/use [harm,nodead] " .. string.rep("z", state.dqt.MAX_OPENER_LENGTH))
-    equal(#state.macro(), 255, "the limit follows the opener's prefix exactly")
+    equal(#state.buttonText(), state.dqt.BUTTON_LIMIT, "the limit follows the opener's prefix exactly")
 end)
 
 test("/dqt remove and /dqt reset take names off the hit list only", function()
@@ -1569,7 +1994,7 @@ test("macro conditions pick the command: add, or remove with Shift", function()
     state.slash("[mod:shift] remove; add")
     equal(state.last(), "DQT: Bear is not on your hit list.", "quest names cannot be removed")
     contains(state.macro(), "/targetexact Bear")
-    equal(#state.character, 1, "only the targeting macro is made")
+    equal(#state.character, 0, "no macro is made")
 end)
 
 test("without the option parser, a bracketed command shows the usage", function()
@@ -1591,12 +2016,21 @@ test("an added name in combat waits for combat to end", function()
     local state = fixture()
     state.combat = true
     state.slash("add Wolf")
-    equal(state.last(), "DQT: Added Wolf to your hit list (any name containing it). The macro updates after combat.")
+    equal(state.last(), "DQT: Added Wolf to your hit list (any name containing it). The target button updates after combat.")
     lacks(state.macro(), "Wolf")
     state.combat = false
     state.emit("PLAYER_REGEN_ENABLED")
     contains(state.macro(), "/tar Wolf")
 end)
+
+-- A settings row by its setting's variable.
+local function Initializer(state, variable)
+    for _, object in ipairs(state.registered.initializers) do
+        if object.setting and object.setting.variable == variable then
+            return object
+        end
+    end
+end
 
 test("markers follow the settings, and the mark switch turns them off", function()
     local state = fixture({quests = CONDOR_QUEST, focus = 101})
@@ -1611,7 +2045,7 @@ test("markers follow the settings, and the mark switch turns them off", function
     state.settings.DQT_MOB_MARKER:SetValue(8)
     state.settings.DQT_MARK:SetValue(false)
     lacks(state.macro(), "/tm", "marking off for purists")
-    local choices = state.settings.DQT_MOB_MARKER and state.registered.initializers[3].options()
+    local choices = state.settings.DQT_MOB_MARKER and Initializer(state, "DQT_MOB_MARKER").options()
     equal(choices[1].label, "None")
     equal(choices[5].label, "Triangle (green)")
     equal(choices[9].label, "Skull")
@@ -1718,7 +2152,7 @@ end)
 
 test("the opener lists every spellbook spell and rank, and casts the one picked", function()
     local state = fixture({quests = CONDOR_QUEST, focus = 101, globals = spellbookGlobals()})
-    local opener = state.registered.initializers[5]
+    local opener = Initializer(state, "DQT_OPENER")
     equal(opener.setting.variable, "DQT_OPENER")
     local labels = {}
     for _, choice in ipairs(opener.options()) do labels[#labels + 1] = choice.label end
@@ -1750,7 +2184,7 @@ test("the opener reads ranks in the client's language and casts its own words", 
     for rank = 1, 3 do info["Éclat lunaire(Rang " .. rank .. ")"] = {harmful = true, castTime = 0} end
     for rank = 1, 2 do info["Racines(等级 " .. rank .. ")"] = {harmful = true, castTime = 0} end
     local state = fixture({quests = CONDOR_QUEST, focus = 101, globals = spellbookGlobals(false, book, info)})
-    local opener = state.registered.initializers[5]
+    local opener = Initializer(state, "DQT_OPENER")
     local labels = {}
     for _, choice in ipairs(opener.options()) do labels[#labels + 1] = choice.label end
     equal(table.concat(labels, ","), "Nothing,Start attacking (/startattack),Attaque,"
@@ -1763,8 +2197,8 @@ end)
 
 test("each dropdown sets its own label function, so a pooled frame's stale one is replaced", function()
     local state = fixture()
-    for _, index in ipairs({3, 4, 5}) do
-        local dropdown = state.registered.initializers[index]
+    for _, variable in ipairs({"DQT_MOB_MARKER", "DQT_NPC_MARKER", "DQT_OPENER"}) do
+        local dropdown = Initializer(state, variable)
         equal(type(dropdown.getSelectionTextFunc), "function", dropdown.setting.variable)
         equal(dropdown.getSelectionTextFunc(), nil, "nil keeps the chosen option's own text")
     end
@@ -1773,17 +2207,17 @@ end)
 test("without the spell info API, the opener lists every spell, as before", function()
     local state = fixture({globals = spellbookGlobals(true)})
     local labels = {}
-    for _, choice in ipairs(state.registered.initializers[5].options()) do labels[#labels + 1] = choice.label end
+    for _, choice in ipairs(Initializer(state, "DQT_OPENER").options()) do labels[#labels + 1] = choice.label end
     contains(table.concat(labels, ","), "Wrath(Rank 1)")
     contains(table.concat(labels, ","), "Mark of the Wild(Rank 1)")
 end)
 
 test("a spell picked earlier stays in the list after the spellbook loses it", function()
     local state = fixture({globals = spellbookGlobals(), saved = {opener = "Rake(Rank 2)"}})
-    local choices = state.registered.initializers[5].options()
+    local choices = Initializer(state, "DQT_OPENER").options()
     equal(choices[#choices].label, "Rake(Rank 2)")
     local bare = fixture({saved = {opener = "Rake(Rank 2)"}})
-    choices = bare.registered.initializers[5].options()
+    choices = Initializer(bare, "DQT_OPENER").options()
     equal(#choices, 3, "without the spellbook API, the saved spell and the two fixed choices")
 end)
 
@@ -1804,79 +2238,11 @@ test("/dqt off leaves the macro as it is; /dqt on rebuilds it", function()
     lacks(state.macro(), "Condor")
 end)
 
-test("the macro uses the Hunter Marksman icon", function()
-    local state = fixture()
-    equal(state.character[1].name, MACRO)
-    equal(state.character[1].icon, 132177)
-end)
-
-test("a character macro with the old name is renamed in place, not made again", function()
-    local state = fixture({characterMacros = {{name = "mine", body = "/say hi"},
-        {name = OLD_MACRO, icon = "Ability_Hunter_SniperShot", body = "/say old"}}, quests = CONDOR_QUEST, focus = 101})
-    equal(#state.character, 2, "no second macro")
-    equal(state.character[2].name, MACRO)
-    equal(state.character[2].icon, 132177)
-    contains(state.macro(), "/targetexact Dire Condor")
-    equal(state.character[1].body, "/say hi")
-    equal(state.said("Renamed the character macro"), true)
-    equal(state.said("Made the character macro"), false)
-end)
-
-test("an account macro with the old name is left alone", function()
+test("an account macro with the pre-release name is left alone without the account option", function()
     local state = fixture({accountMacros = {{name = OLD_MACRO, body = "/say mine"}}})
     equal(state.account[1].name, OLD_MACRO)
     equal(state.account[1].body, "/say mine")
     contains(state.macro(), "nothing to target")
-end)
-
-test("an account macro of the same name is left alone, with a warning", function()
-    local state = fixture({accountMacros = {{name = MACRO, body = "/say mine"}}, quests = CONDOR_QUEST, focus = 101})
-    equal(state.account[1].body, "/say mine")
-    contains(state.macro(), "/targetexact Dire Condor", "the character macro is made and kept up to date")
-    equal(state.said("The account-wide macro \"" .. MACRO .. "\" is not updated now"), true)
-end)
-
-test("the macro is a character macro by default", function()
-    local state = fixture({quests = CONDOR_QUEST, focus = 101})
-    equal(state.dqt.db.accountMacro, false)
-    contains(state.macro(), "/targetexact Dire Condor")
-    equal(state.accountMacro(), nil)
-    equal(state.settings.DQT_ACCOUNT_MACRO.default, false)
-end)
-
-test("Use an account-wide macro makes and updates one account macro, and leaves the character one", function()
-    local state = fixture({quests = CONDOR_QUEST, focus = 101})
-    local before = state.macro()
-    state.settings.DQT_ACCOUNT_MACRO:SetValue(true)
-    contains(state.accountMacro(), "/targetexact Dire Condor")
-    equal(state.account[1].icon, 132177)
-    equal(state.said("Made the account-wide macro"), true)
-    equal(state.said("The character macro \"" .. MACRO .. "\" is not updated now"), true)
-    state.slash("add Wolf")
-    contains(state.accountMacro(), "/tar Wolf")
-    equal(state.macro(), before, "the character macro is left as it was")
-    state.slash("debug")
-    equal(state.said("debug macro account-wide index=1"), true)
-    state.settings.DQT_ACCOUNT_MACRO:SetValue(false)
-    contains(state.macro(), "/tar Wolf", "switched back: the character macro again")
-end)
-
-test("with no free account macro slot, DQT says so", function()
-    local full = {}
-    for index = 1, ACCOUNT_SLOTS do full[index] = {name = "a" .. index, body = ""} end
-    local state = fixture({accountMacros = full, saved = {accountMacro = true}})
-    equal(state.said("No free account-wide macro slot"), true)
-    equal(state.accountMacro(), nil)
-end)
-
-test("with no free character slot, DQT says so once", function()
-    local full = {}
-    for index = 1, CHARACTER_SLOTS do full[index] = {name = "m" .. index, body = ""} end
-    local state = fixture({characterMacros = full, noConstants = true})
-    equal(state.said("No free character macro slot"), true)
-    state.clear()
-    state.slash("add Wolf")
-    equal(state.said("No free character macro slot"), false)
 end)
 
 test("a client without a needed API turns DQT off, and debug still runs", function()
@@ -1910,7 +2276,7 @@ test("/dqt alone opens the settings, out of combat only; /dqt list lists", funct
     equal(state.opened, nil, "no panel in combat")
     contains(state.last(), "The settings open out of combat.")
     state.slash("list")
-    equal(state.said("The macro looks for, most wanted first:"), true, "the list works in combat")
+    equal(state.said("The target button looks for, most wanted first:"), true, "the list works in combat")
     state.combat = false
 end)
 
@@ -2140,7 +2506,8 @@ test("box: with no focused quest it shows a hint, and the hit list stays usable"
     equal(state.dqt.box.shown, true)
     state.target = "Goretusk"
     addTarget(state)
-    contains(state.macro(), "/tar Goretusk", "the macro targets the hit list with no quest")
+    contains(state.env.DyresQuestTargetingButton:GetAttribute("*macrotext1"), "/tar Goretusk",
+        "the target button targets the hit list with no quest")
     equal(footerCount(state), "Hit list: 1 (hidden)", "folded, but there")
     footerTitle(state):Click()
     equal(type(boxRow(state, "Goretusk")), "table", "opened, it shows the name")
@@ -2158,9 +2525,9 @@ test("box: with no focused quest it shows a hint, and the hit list stays usable"
     equal(state.dqt.box.shown, false)
 end)
 
-test("box: names left out of the macro are listed apart", function()
+test("box: names past the target button's room are greyed under Not targeted", function()
     local list = {}
-    for index = 1, 12 do
+    for index = 1, 30 do
         list[index] = objective("Very Long Named Creature Number " .. index .. " slain: 0/1")
     end
     local state = fixture({focus = 5, quests = {[5] = {title = "Many", objectives = list}},
@@ -2168,11 +2535,11 @@ test("box: names left out of the macro are listed apart", function()
     local lines = boxLines(state)
     local heading
     for index, line in ipairs(lines) do
-        if line:find("^Not in the macro") then heading = index end
+        equal(line:find("macro") == nil, true, "the box never names a macro: " .. line)
+        if line:find("^Not targeted") then heading = index end
     end
-    contains(lines[heading], "Not in the macro (255-letter limit) (")
+    contains(lines[heading], "Not targeted (no room) (")
     contains(lines[heading + 1], "Very Long Named Creature Number ")
-    contains(lines[#lines], "Number 12 · kill objective | -", "the least important is left out first")
 end)
 
 test("box: the hit list, newest first, with its kind, and the X, Clear, and Add buttons", function()
@@ -2293,13 +2660,13 @@ test("box: in combat the buttons change the hit list at once, and the macro wait
     state.combat = true
     state.target = "Goretusk"
     addTarget(state)
-    equal(state.last(), "DQT: Added Goretusk to your hit list (any name containing it). The macro updates "
-        .. "after combat.")
+    equal(state.last(), "DQT: Added Goretusk to your hit list (any name containing it). The target button "
+        .. "updates after combat.")
     local lines = boxLines(state)
     equal(lines[#lines], "Goretusk similar", "the box shows it at once")
     lacks(state.macro(), "Goretusk", "the macro waits")
     removeButton(state, "Goretusk"):Click()
-    contains(state.last(), "The macro updates after combat.")
+    contains(state.last(), "The target button updates after combat.")
     state.combat = false
     state.emit("PLAYER_REGEN_ENABLED")
     state.advance()
@@ -2793,18 +3160,19 @@ end)
 test("order: a name left out of the macro can be dragged up into the targets", function()
     local db = {quests = ORDER_DB.quests, npcs = ORDER_DB.npcs, items = ORDER_DB.items}
     local added = {}
-    for _, letter in ipairs({"A", "B", "C", "D"}) do
-        added[#added + 1] = {name = "Long Hit List Name Number " .. letter}
+    for index = 1, 20 do
+        added[#added + 1] = {name = string.format("Very Long Hit List Name For Number %02d", index)}
     end
-    local state = fixture({db = db, focus = 301, quests = CURSED_CREW, saved = {added = added}})
+    local state = fixture({db = db, focus = 301, quests = CURSED_CREW, saved = {added = added,
+        box = {height = 600}, startHitListFolded = true}})
     local left = state.dqt.current.dropped
-    equal(#left > 0, true, "the macro is full")
+    equal(#left > 0, true, "the button is full")
     local name = left[#left].name
     local row = boxRow(state, name)
     equal(row.drag, "targets", "a left-out row is a target row to drag")
     dragRow(state, name, boxRow(state, "First Mate Snellig").offset + 1)
     equal(state.env.DyresQuestTargetingDB.targetOrder["301"][1], name, "saved most wanted first")
-    contains(state.macro(), "/targetexact " .. name, "now in the macro")
+    contains(state.macro(), "/targetexact " .. name, "now on the button")
     for _, target in ipairs(state.dqt.current.dropped) do
         equal(target.name ~= name, true, "no longer left out")
     end
@@ -2817,7 +3185,7 @@ test("order: a target reorder in combat changes the box at once; the macro waits
     state.combat = true
     dragRow(state, "Sailor", boxRow(state, "First Mate Snellig").offset + 1)
     equal(targetRows(state), "Sailor,First Mate Snellig,Marine")
-    equal(state.last(), "DQT: Moved Sailor in the quest's targets. The macro updates after combat.")
+    equal(state.last(), "DQT: Moved Sailor in the quest's targets. The target button updates after combat.")
     equal(state.macro(), before, "the macro waits")
     state.combat = false
     state.emit("PLAYER_REGEN_ENABLED")
@@ -2832,7 +3200,7 @@ test("box: a reorder in combat changes the list at once; the macro waits", funct
     state.combat = true
     dragRow(state, "Goretusk", boxRow(state, "Boar").offset + 1)
     equal(hitNames(state), "Goretusk,Boar")
-    equal(state.last(), "DQT: Moved Goretusk in your hit list. The macro updates after combat.")
+    equal(state.last(), "DQT: Moved Goretusk in your hit list. The target button updates after combat.")
     equal(state.macro(), before, "the macro waits")
     state.combat = false
     state.emit("PLAYER_REGEN_ENABLED")
@@ -2901,10 +3269,10 @@ test("box: its settings, the show switch, and the off state", function()
     local list = state.registered.initializers
     local heading
     for index, object in ipairs(list) do
-        if object.header == "Quest Target Box" then heading = index end
+        if object.header == "Target Box" then heading = index end
     end
     equal(list[heading + 1].setting.variable, "DQT_SHOW_BOX", "the show switch first")
-    equal(list[heading + 1].setting.name, "Show the Quest Target Box")
+    equal(list[heading + 1].setting.name, "Show the Target Box")
     equal(list[heading + 2].setting.variable, "DQT_START_QUEST_FOLDED", "then the two fold switches")
     equal(list[heading + 3].setting.variable, "DQT_START_HIT_LIST_FOLDED")
     equal(list[heading + 4].setting.variable, "DQT_BOX_STYLE", "then the style")
@@ -2914,11 +3282,15 @@ test("box: its settings, the show switch, and the off state", function()
     equal(state.settings.DYRE_DYRESQUESTTARGETING_BOX_TEXTSIZE.name, "Text size", "no \"(%)\": the value shows it")
     equal(state.settings.DYRE_DYRESQUESTTARGETING_BOX_SCALE, nil, "no Size: it scaled the text too")
     equal(state.settings.DYRE_DYRESQUESTTARGETING_BOX_LINES, nil, "rows follow the height and text size")
-    equal(list[#list].button, "Reset size")
+    for _, object in ipairs(list) do
+        equal(object.button, nil, "no Reset rows (author, 2026-11-28: the sliders' default ticks serve)")
+    end
+    equal(state.settings.DYRE_DYRESQUESTTARGETING_BOX_WIDTH.default, 240, "each slider keeps its default")
+    equal(state.settings.DYRE_DYRESQUESTTARGETING_BOX_HEIGHT.name, "Max height")
+    state.settings.DYRE_DYRESQUESTTARGETING_BOX_WIDTH:SetValue(300)
+    equal(state.dqt.box:GetSetting("width"), 300, "the slider sizes the box")
     state.settings.DYRE_DYRESQUESTTARGETING_BOX_OPACITY:SetValue(50)
     equal(state.dqt.box.alpha, 0.5, "opacity fades the whole box")
-    list[#list].onClick()
-    equal(state.dqt.box:GetSetting("opacity"), 50, "Reset size keeps opacity")
     state.settings.DQT_SHOW_BOX:SetValue(false)
     equal(state.dqt.box.shown, false)
     state.toolkit.Unlock()
@@ -2929,7 +3301,7 @@ test("box: its settings, the show switch, and the off state", function()
     state.slash("off")
     equal(state.dqt.box.shown, false, "DQT off: hidden")
     state.toolkit.Unlock()
-    contains(boxLines(state)[1], "Macro off: /dqt on turns it back on")
+    contains(boxLines(state)[1], "Targeting off: /dqt on turns it back on")
 end)
 
 test("box: /dqt unlock and lock ask the toolkit, /dqt reset_box puts the box back, on and off stay", function()
@@ -2951,7 +3323,7 @@ test("box: /dqt unlock and lock ask the toolkit, /dqt reset_box puts the box bac
     state.slash("reset_box")
     equal(box.dyre.store.position, nil, "the saved place is gone")
     equal(box.points[1][1], "TOPRIGHT", "back in its first place")
-    equal(state.last(), "DQT: The Quest Target box is back in its first place.")
+    equal(state.last(), "DQT: The Target Box is back in its first place.")
     state.slash("off")
     equal(state.env.DyresQuestTargetingDB.enabled, false, "/dqt off is still the macro switch")
     equal(state.toolkit.IsLocked(), true)
@@ -2962,7 +3334,7 @@ test("box: /dqt unlock and lock ask the toolkit, /dqt reset_box puts the box bac
     contains(old.last(), "needs Dyre's Toolkit 2.0 or later")
 end)
 
-local TOOLKIT_HINT = "The Quest Target box needs Dyre's Toolkit 2.0 or later"
+local TOOLKIT_HINT = "The Target Box needs Dyre's Toolkit 2.0 or later"
 
 test("toolkit: the TOC lists it as optional and nests under it; Box.lua loads before Options.lua", function()
     local state = fixture()
@@ -2981,7 +3353,7 @@ test("toolkit: the settings page sits under Dyre's AddOns and DQT joins its menu
     equal(state.home.name, "Dyre's AddOns")
     local heading
     for index, object in ipairs(state.registered.initializers) do
-        if object.header == "Integrations (Experimental)" then heading = index end
+        if object.header == "Integrations" then heading = index end
     end
     equal(type(heading), "number", "the Integrations heading is on the toolkit's page")
     local member
@@ -2997,7 +3369,7 @@ test("toolkit: the settings page sits under Dyre's AddOns and DQT joins its menu
     equal(state.said(TOOLKIT_HINT), false, "no hint with the toolkit")
 end)
 
-test("toolkit: without Dyre's Toolkit 2, the macro works, with its own page, no box, and one hint", function()
+test("toolkit: without Dyre's Toolkit 2, the button's key works, with its own page, no box, and one hint", function()
     for _, options in ipairs({{noToolkit = true}, {oldToolkit = true}}) do
         options.quests, options.focus = CONDOR_QUEST, 101
         local state = fixture(options)

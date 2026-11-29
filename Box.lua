@@ -11,7 +11,7 @@ local _, DQT = ...
 -- section titles take clicks; the other rows take only the mouse-over, for
 -- the tooltip on cut text, so clicks pass through them to the world.
 
-local TITLE = "Quest Targets"
+local TITLE = "Target Box"
 local ADDON_TITLE = "Dyre's Quest Targeting"
 local WIDGET_KEY = "box"
 local DEFAULT_POINT = {"TOPRIGHT", "TOPRIGHT", -240, -220}
@@ -24,7 +24,7 @@ local SIZES = {
     textSize = {min = 80, max = 150, step = 5, default = 100, label = "Text size", percent = true},
 }
 local SIZE_ORDER = {"width", "height", "textSize", "opacity"}
--- "Reset size" keeps opacity, as every Dyre's AddOn does.
+-- The sizes a toolkit size reset restores; opacity stays, as in every Dyre's AddOn.
 local RESET_SIZES = {"width", "height", "textSize"}
 
 -- A rounded panel with a thin gold edge (author: "really, just round the
@@ -448,7 +448,7 @@ local function Sections()
         end
     end
     Add("targets", "Targets, most wanted first", targets)
-    Add("dropped", "Not in the macro (255-letter limit)", dropped)
+    Add("dropped", DQT.LEFT_OUT_TITLE, dropped)
     -- The footer bar is the hit list's title (author), so it has no title row.
     Add("added", nil, added)
     return sections
@@ -480,7 +480,7 @@ end
 
 local function HeaderText()
     if not DQT.db.enabled then
-        return GREY_CODE .. "Macro off: /dqt on turns it back on|r", "Macro off: /dqt on turns it back on"
+        return GREY_CODE .. "Targeting off: /dqt on turns it back on|r", "Targeting off: /dqt on turns it back on"
     end
     local quest = Quest()
     if not quest then

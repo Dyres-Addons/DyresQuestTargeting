@@ -3,7 +3,7 @@
 ## Project purpose and scope
 
 Dyre's Quest Targeting (DQT, `/dqt`) is a World of Warcraft: Forever AddOn
-that keeps one targeting macro up to date with the quest you are working on.
+that keeps one secure target button up to date with the quest you are working on.
 It began as the one RestedXP (RXP) feature the author still wanted, built from
 Forever's own quest journal instead of a guide; since 1.3.0 it can also follow
 a Zygor or RestedXP step, since 1.4.1 a QuestTrail step, and since 1.8.0 an OpenXP step. Keep this feature set; do not add speculative features
@@ -15,41 +15,51 @@ The apostrophe is only in the title: the folder, TOC, saved variables, and
 globals use `DyresQuestTargeting`. Commands `/dqt` and `/questtargeting`, chat
 prefix `DQT:`. Listings say plainly that it is for WoW: Forever.
 
-### The macro (built; author-approved design)
+### The targeting text (built; author-approved design)
 
-- One character macro, "! Target (DQT)" ("!" sorts it first; at most 16
-  letters), per character (author-approved: RXP's one account macro, shared
-  by every character, was a problem). Created in the character tab when
-  missing. "Use an account-wide macro" (`db.accountMacro`, default off;
-  author-approved, for players short of character slots who do not play two
-  characters at once) makes and updates one account macro instead. DQT looks
-  in one scope only (`GetMacroInfo` over that scope's index range, as
-  Blizzard's Macro window numbers them); a macro of the same name in the
-  other scope is left alone, with a word in chat.
-  The icon is file ID 132177, "Hunter Marksman" (author's pick). A character
-  macro with the pre-release name "! Quest Targets" is renamed in place.
-- Rewritten only out of combat and only when the body changes. A body asked
-  for in combat waits for `PLAYER_REGEN_ENABLED`. Quest events come in
-  bursts; one rebuild 0.2 s after the first covers each.
-- Body, in order: `/cleartarget`; one line per name, least important first
-  (every line runs and the last one that finds a unit wins); the marker line;
-  the opener line; `/targetlasttarget [dead]`. The go-back line is last (author,
-  1.8.2, as RestedXP's macro: a player reported marks on an ally and on a mob that
-  was not a quest mob): after `/cleartarget`, the last target is the player's own,
-  so a corpse brought it back, and a marker after the go-back line marked it. Now
-  the marker and opener see only the unit found, and `nodead` skips a corpse. Cost:
-  a live mob found by an earlier line, with a corpse on a later line, is selected
-  again but not marked. At most 255 letters: when full,
-  the least important names are left out, and `/dqt list` says which. With no
-  names, a `//` comment says so.
+- No macro (author, 2026-11-28, 1.9.0): the "! Target (DQT)" macro and its
+  settings ("Target with", `db.targetMode`; "Use an account-wide macro",
+  `db.accountMacro`) are gone. John's reasons: a controller presses the target
+  button through its key binding, so no one needs an action bar slot; and he
+  played about 4 to 5 hours with the button alone. The target button (see "The
+  target button") does all targeting. In this file, "the macro" in older
+  sections means the button's macro text (`DQT.BuildMacro`, kept by name).
+- The old macro is deleted once (`DQT.RemoveOldMacros`; John: "delete it once
+  and tell once"): at the first rebuild after login, out of combat (in combat it
+  waits for `PLAYER_REGEN_ENABLED`, `FlushTargets`), by exact name only, "! Target
+  (DQT)" and the pre-release "! Quest Targets", in the character's macros, and in
+  the account's when this character had `accountMacro` on (SanitizeDB turns it
+  into `db.removeAccountMacro`). One chat line, `DQT.MACRO_GONE_TEXT`, when one
+  was deleted; nothing when none was there. Then `db.oldMacroRemoved` is set, also
+  when none was there, so a macro of that name made later is the player's own.
+  Both keys are character keys of the profile. `DeleteMacro` is the call
+  Blizzard's own Macro window makes (Blizzard_MacroUI.lua `MacroFrameMixin:
+  DeleteMacro`), insecure code, so it is not protected out of combat; the delete
+  is not confirmed in client. SanitizeDB drops `targetMode`, `showButton`, and
+  `accountMacro`, also from an old profile.
+- Rewritten only out of combat and only when the text changes. Text asked for
+  in combat waits for `PLAYER_REGEN_ENABLED`. Quest events come in bursts; one
+  rebuild 0.2 s after the first covers each.
+- Text, in order: `/cleartarget`; one line per name, most wanted first, each
+  after the first as `/targetexact [noexists][dead] Name` (see "The target
+  button"); the marker line; the opener line; `/targetlasttarget [dead]`. The
+  go-back line is last (author, 1.8.2, as RestedXP's macro: a player reported
+  marks on an ally and on a mob that was not a quest mob): after `/cleartarget`,
+  the last target is the player's own, so a corpse brought it back, and a marker
+  after the go-back line marked it. Now the marker and opener see only the unit
+  found, and `nodead` skips a corpse. At most `DQT.BUTTON_LIMIT` (1023) letters:
+  when full, the least important names are left out, and `/dqt list` says which.
+  With no names, a `//` comment says so. The button's icon is file ID 132177,
+  "Hunter Marksman" (author's pick).
 - Markers (author-approved): one line, `/tm [harm,nodead] !8;
   [exists,noharm,nodead] !4`, skull on a mob and green triangle on an NPC
   (there is no arrow marker: `MAX_RAID_TARGETS_USER` is 8). `!` keeps a second
   press from toggling the mark off. `noharm` rather than `help`, so neutral
   NPCs count; `exists`, because with no target `noharm` is true and `/tm`
   answers "You can't do that right now" (found in client). Each marker is
-  a setting (None to Skull), and "Mark what the macro finds" turns the line
-  off (for purists). Never mark from AddOn code: `GetRaidTargetIndex` is secret.
+  a setting (None to Skull), and "Mark targets" (author, 2026-11-28, renamed from
+  "Mark what the target button finds"; the tooltip stays) turns the line off (for
+  purists). Never mark from AddOn code: `GetRaidTargetIndex` is secret.
 - Opener (author-approved): "On a mob, also" is Nothing (default), Start
   attacking (`/startattack [harm,nodead]`), or a spell picked from a list of
   active spellbook spells, `/use [harm,nodead] Name(Rank N)` (author's rule:
@@ -79,7 +89,7 @@ prefix `DQT:`. Listings say plainly that it is for WoW: Forever.
   (`DQT.QuestieFocusAvailable`: QuestieLoader and TrackerUtils.FocusQuest).
   With neither (Classic without Questie), DQT still starts (author: "still
   useful for manually maintained hit-list mobs"): quest targeting is off, the
-  macro keeps the hit list, one chat line at login says so, the box header
+  target button keeps the hit list, one chat line at login says so, the box header
   reads "No quest focus: install Questie", and `/dqt list` says the same. Without the game's
   focus, Questie's is the only one: "Follow Questie's tracker focus" shows on
   and greyed (its saved value is ignored), the sync is greyed and does
@@ -187,12 +197,12 @@ prefix `DQT:`. Listings say plainly that it is for WoW: Forever.
 - A name that leaves the same focused quest's list (its objective done, or the
   quest complete) is said in chat (author-approved): "<name> removed: Quest
   <title> objective completed. Use /dqt add if you want to keep targeting
-  them.", plus "The macro updates after combat." while the write waits.
+  them.", plus "The target button updates after combat." while the write waits.
 - "Say targeting changes in chat" (`db.chatUpdates`, default on; author, 1.8.1:
   "add an option to hide the chat lines for non-critical updates", after a frFR
   player asked): off hides the two kinds of line above (focus changed or none, and
   removed). Errors, problems, and replies to the player's own commands always show.
-  In the macro's settings, after "Smart targeting mode"; part of the profile.
+  In the targeting settings, after "Smart targeting mode"; part of the profile.
 - Rebuilds follow `QUEST_LOG_UPDATE` (as Blizzard's tracker), backed up by
   `QUEST_WATCH_UPDATE` and the player's `UNIT_QUEST_LOG_CHANGED`.
 - `/dqt` passes text with "[" to `SecureCmdOptionParse` (a legacy global,
@@ -203,8 +213,10 @@ prefix `DQT:`. Listings say plainly that it is for WoW: Forever.
 - On hold (author): removing the quest's own names (a per-quest hidden list)
   and a maintained "! Hit List" macro. Finished objectives should drop out on
   their own; a case where one did not is being reproduced first.
-- `/dqt on` and `/dqt off` (and the settings page's switch): off leaves the
-  macro as it is, and syncs nothing.
+- `/dqt on` and `/dqt off`: off leaves the macro and the button as they are,
+  and syncs nothing. No switch on the settings page (author, 2026-11-28: "remove
+  the switch, it's confusing"); while off, one chat line at login says `/dqt on`
+  turns it back on.
 
 ### With Zygor Guides Viewer (built 1.3.0; author-approved, 2026-11-05)
 
@@ -492,22 +504,22 @@ client). Questie 12.9.0's `FocusQuest` also sets the game's focus
 
 ### With Questie installed (built; author-approved, both default off)
 
-Both are marked experimental (author): under the settings section heading
-"Integrations (Experimental)" (when the client has
-`CreateSettingsListSectionHeaderInitializer`), a caution in their tooltips,
-README, CHANGELOG, and listing. The names never say "(experimental)"
-(author, 1.3.0: the heading says it, and the names were cut off; Forever
-and Classic Era both have the heading). The heading's type check is only a
-safety check and changes no name.
+Under the settings section heading "Integrations" (when the client has
+`CreateSettingsListSectionHeaderInitializer`; Forever and Classic Era both
+have it). Not marked experimental any more (author, 2026-11-28: "we've proven
+these work well"): the heading was "Integrations (Experimental)", and the
+cautions in their tooltips, README, and listing are gone (old CHANGELOG
+sections keep theirs). README still says each one reads another AddOn's own
+data, not a public API, so an update of that AddOn can stop it. The heading's
+type check is only a safety check and changes no name.
 That heading holds every setting for another AddOn (author, 1.3.0, renamed
 from "Questie Synchronization": "I had a hard time finding the setting"),
 in this order: "Follow Questie's tracker focus", "Follow Zygor's current
 step", "Follow RestedXP's current step", "Follow OpenXP's current step", "Follow
 QuestTrail's current step", "Active
 guide", "Keep Questie's and the game's focus in sync", and "Point TomTom at the focused
-quest". Above it, the macro's own settings: the switch, the
-markers, the opener, the account-wide macro, "Smart targeting mode", and "Say
-targeting changes in chat". Only the place changed:
+quest". Above it, the targeting settings: the button's size, the
+markers, the opener, "Smart targeting mode", and "Say targeting changes in chat". Only the place changed:
 saved keys, defaults, greying, and dependencies stay.
 
 Without their AddOns (author, 1.1.1), "Follow Questie's tracker focus" and
@@ -550,12 +562,12 @@ tests the same globals the features use (`QuestieLoader`, `TomTom`).
 
 Dyre's Toolkit (`DyresToolkit`, its own repository, owned by the coordinating
 session; do not edit it here) gives Dyre's AddOns one settings home, a
-minimap menu, and widgets (contract 2). The Quest Target box is a widget.
+minimap menu, and widgets (contract 2). The Target Box is a widget.
 
 - TOC: `## OptionalDeps: DyresToolkit, QuestieDB, Questie`, no
-  `## Dependencies` (author, 1.3.0: DQT needs the toolkit for the Quest Target
-  box, but without it DQT still loads, keeps the macro working, and says once
-  what to install; CurseForge installs the toolkit), and `## Group:
+  `## Dependencies` (author, 1.3.0: DQT needs the toolkit for the Target
+  Box and to show the target button, but without it DQT still loads, keeps
+  the target button's text up to date for its key, and says once what to install; CurseForge installs the toolkit), and `## Group:
   DyresToolkit` nests DQT under the toolkit in the in-game AddOn list.
   CurseForge uploads list
   `dyres-toolkit` and `questiedb` (project 1696795, by Lawgon, its own
@@ -575,23 +587,25 @@ minimap menu, and widgets (contract 2). The Quest Target box is a widget.
   `RegisterProfilePart{addon, title, current = DyresQuestTargetingDB, sanitize =
   DQT.SanitizeDB, characterKeys, refresh = DQT.ApplyProfile}` when the toolkit has
   it; an older toolkit, or none, changes nothing, and the minimum toolkit stays.
-  In the profile: every other key of DyresQuestTargetingDB (the macro switch,
-  markers, mark, accountMacro, the Follow switches, activeGuide, syncFocus, tomtom,
+  In the profile: every other key of DyresQuestTargetingDB (the on/off switch,
+  markers, mark, the Follow switches, activeGuide, syncFocus, tomtom,
   the box's switch, style, start folds, and `box`: its place, sizes, opacity, and
   folds). `characterKeys` (never copied, exported, or imported): `added`, the hit
   list (live data: the mobs of this character's quests and places; author,
   2026-11-20: "Hit list stays with the character that owns it."), `opener`
   (a spell of this character's spellbook; another class's spell would do nothing),
-  and `targetOrder` (this character's quests).
-  The macro's name is a constant, not saved. No account table. `ApplyProfile`
+  `targetOrder` (this character's quests), and `oldMacroRemoved` and
+  `removeAccountMacro` (whether this character's old macro was deleted).
+  No account table. `ApplyProfile`
   (live, no reload): the toolkit's `ReapplyWidgets` for the box, `ApplyBoxStyle`,
-  then `SelectGuide(db.activeGuide)`, which rebuilds the macro (a write in combat
+  then `SelectGuide(db.activeGuide)`, which rebuilds the targeting (a write in combat
   waits, as always; the toolkit refuses a copy in combat anyway).
-- Otherwise (an older toolkit, or no page from it), the macro works as
-  before with a top-level page and no box, and one chat line at login says
-  to install or update Dyre's Toolkit from CurseForge.
+- Otherwise (an older toolkit, or no page from it), DQT has a top-level page,
+  no box, and a hidden target button that only its key presses; at login, one
+  chat line says to install or update Dyre's Toolkit from CurseForge. Nothing
+  more (John, 2026-11-28: the toolkit is a required dependency).
 
-### The Quest Target box (built 1.1.0; author-approved design, 2026-10-20)
+### The Target Box (built 1.1.0; author-approved design, 2026-10-20)
 
 - A toolkit widget (Box.lua, key `box`, saved in `db.box`; the toolkit owns
   its place, dragging, width, height, opacity, and mouse). Plain frames and
@@ -610,11 +624,12 @@ minimap menu, and widgets (contract 2). The Quest Target box is a widget.
   author chose brown as the default: "it's classic". Opacity fades the whole box.
 - Header (author): one line, "<quest> (Questie)", "(Zygor)", "(RestedXP)", or
   "(Focus)", plus
-  " · ready to turn in"; "No focused quest"; "Macro off: ..." when DQT is
+  " · ready to turn in"; "No focused quest"; "Targeting off: ..." when DQT is
   off. Under it, "Objective: <text>" for a Questie objective focus.
 - Sections, each title with its count: "Targets, most wanted first" (kill
-  objective, "drops <item>", turn-in); "Not in the macro (255-letter
-  limit)"; then the hit list, with no title row (the footer bar is its
+  objective, "drops <item>", turn-in); then, greyed, the names the target
+  button has no room for, "Not targeted (no room)" (`DQT.LEFT_OUT_TITLE`;
+  author, 2026-11-28); then the hit list, with no title row (the footer bar is its
   title, author), newest first, each "exact" or "similar" with a red X
   (`UI-GroupLoot-Pass-Up`; the game font has no "✕"). Targets and left-out
   names have a right-aligned rate column ("30.3%", or "-" with no rate), so
@@ -654,8 +669,8 @@ minimap menu, and widgets (contract 2). The Quest Target box is a widget.
   list."
 - Reordering (author): drag a hit list row up or down to change its
   priority, and (1.7.0) a target row within the targets the same way
-  (`DQT.MoveTarget`, saved per quest; see "Names"). A row under "Not in the
-  macro" is a target row too (1.7.1, author): drag it up into the targets. The box
+  (`DQT.MoveTarget`, saved per quest; see "Names"). A row under "Not
+  targeted" is a target row too (1.7.1, author): drag it up into the targets. The box
   shows the most wanted first; `db.added` keeps it last (`DQT.MoveAdded`
   maps the box's place to the saved one). Hit list and target rows take clicks (to
   start the drag) and are not drag handles of the box; a row is dropped only
@@ -664,9 +679,9 @@ minimap menu, and widgets (contract 2). The Quest Target box is a widget.
   `OnUpdate` set only for the drag (on its start, cleared on its stop; not
   idle). The drop area is the whole box (author): anywhere above the first
   name (the bar, the targets, the header too) puts the name first, anywhere
-  below the last name puts it last; only a drop outside the box cancels. The macro rebuilds as for add and
-  remove; in combat the list changes at once and chat says "Moved <name> in
-  your hit list. The macro updates after combat." Only the shown rows take
+  below the last name puts it last; only a drop outside the box cancels. The targeting rebuilds as for add
+  and remove; in combat the list changes at once and chat says "Moved <name> in
+  your hit list. The target button updates after combat." Only the shown rows take
   part: a name past "+N more" or in a folded section is not reached (make
   the box taller, or `/dqt add` it again to make it the most wanted).
 - No title bar (author: "keep it clean"): hovering over the header shows a
@@ -690,13 +705,15 @@ minimap menu, and widgets (contract 2). The Quest Target box is a widget.
   (`db.startQuestFolded`, default off) and "Start the hit list folded"
   (`db.startHitListFolded`, default on); the targets and left-out sections
   keep their saved folds. A 1.1.0 test build's `db.startFolded` becomes
-  `db.startQuestFolded`. On the settings page, under "Quest Target Box":
-  "Show the Quest Target Box", then the two fold switches, then "Style". The box keeps its top edge
+  `db.startQuestFolded`. On the settings page, under "Target Box" (author,
+  2026-11-28, renamed from "Target Box"; the heading only, so the setting
+  and the box keep their names):
+  "Show the Target Box", then the two fold switches, then "Style". The box keeps its top edge
   (`SetContentSize(width, height, "TOP")`, toolkit 2.1.0) and grows and
   shrinks with its content (author), up to Max height.
 - The buttons call the `/dqt add`, `add_exact`, `remove`, and `reset` code,
-  in combat too (author's choice): the hit list changes at once, the macro
-  updates after combat, with the same chat line. The target name goes
+  in combat too (author's choice): the hit list changes at once, the target
+  button updates after combat, with the same chat line. The target name goes
   through the same secret check.
 - Settings (author: "two knobs working against each other" otherwise): Width
   (180 to 400) and Max height (120 to 600) in pixels, and Text size (80 to
@@ -706,12 +723,14 @@ minimap menu, and widgets (contract 2). The Quest Target box is a widget.
 - Open, an empty strip half a bar tall (author: room to drop a dragged name
   last), under the hit list's names, or right under its bar when there are
   none; none when the hit list is folded: the bars' dark fill, no edge (an edge
-  does not fit its height), no text. "Show the Quest Target
-  Box" (`db.showBox`, default on), Opacity; "Reset size" restores Width,
-  Height, and Text size, and keeps Opacity. A long list is cut: rows are
+  does not fit its height), no text. "Show the Target Box" (`db.showBox`,
+  default on), Opacity. No "Reset size" (author, 2026-11-28: "You can drop the
+  Quest Targets Reset size button, the sliders have the same default ticks"):
+  Options.lua `SizeSliders` makes the size sliders with the toolkit's variable
+  names and default ticks, and no Reset row. `/dqt reset_box` (its place) stays. A long list is cut: rows are
   shared out between open sections one at a time, and a cut section's last
   row is "+N more: /dqt list shows all".
-- Shown whenever "Show the Quest Target Box" is on and DQT is on (author,
+- Shown whenever "Show the Target Box" is on and DQT is on (author,
   1.2.0: also with no focused quest, "otherwise we can't add to our hitlist
   without a macro"); DQT off shows it only unlocked. With no focused quest,
   the line under the header says how to focus one (Questie's tracker where
@@ -723,6 +742,106 @@ minimap menu, and widgets (contract 2). The Quest Target box is a widget.
   became a drag is not a click (it does not fold, add, or clear). Redrawn at the end of each rebuild and on unlock; no
   polling.
 
+### The target button (built, not released; author-approved, 2026-11-28; the only targeting since 1.9.0)
+
+Author: "bypass the 255 character limit by having our addon handle targeting
+internally instead of through macros", after asking how Zygor's target buttons
+work. AddOn code cannot target or mark (protected); a secure button can. Zygor
+Guides Viewer Forever's action bar buttons are `SecureActionButtonTemplate` with
+`type` "macro" and `macrotext` (ActionBar.lua:675-679), set only out of combat
+(ActionBar.lua:668). The client runs it with `C_Macro.RunMacroText`
+(SecureTemplates.lua `SECURE_ACTIONS.macro`).
+
+- Macro.lua: the named secure button `DyresQuestTargetingButton`, `type` "macro",
+  `useOnKeyDown` false and clicks "AnyUp", "AnyDown" (as the family's other
+  key-bound buttons). Its text is `BuildMacro(targets, db)`, at most
+  `DQT.BUTTON_LIMIT` 1023 letters (the limit players report; the pinned source
+  documents none, so TESTING.md checks it in client). `DQT.current` holds it.
+- Live first (author, 2026-11-28: "Do 1 and 2 now"): the button lists the names
+  most wanted first, and each name after the first as
+  `/targetexact [noexists][dead] Name` (or `/tar`), 17 letters more per name. A
+  condition tests the target before the line runs, so it cannot skip a corpse the
+  line finds (`/targetexact` takes the nearest of that name, alive or dead); but a
+  live unit, once found, stops the lines after it, and a `/targetexact` that finds
+  nothing leaves the target alone (John, found in client, 2026-11-28). So a corpse
+  of a more wanted name no longer hides a live, less wanted one. The same marker,
+  opener, and go-back lines follow. Cost: with only corpses found, the go-back line
+  can land on an earlier corpse, not the player's own target.
+- Clicks (author, same day; as Zygor's `macrotext2`): the targeting text is
+  `*macrotext1` (the left button with any modifier, so a Shift-F key, a LeftButton
+  click with Shift down, still targets; `SecureButton_GetModifiedAttribute`).
+  `macrotext2` is `/dqt add` and `shift-macrotext2` `/dqt remove`: the hit list's
+  own commands, which change nothing secure, so they work in combat. Not
+  Shift-left-click for remove, which a Shift key binding would press. The tooltip
+  names both clicks.
+- Text, showing, and hiding change only out of combat; in combat they wait for
+  PLAYER_REGEN_ENABLED (`FlushTargetButton`, from `FlushTargets`). Written only
+  when the text changes.
+- A Dyre's Toolkit widget (key `button`, `db.button`, mouse "always", Size 50 to
+  200%), moved apart from the box with `/dqt unlock`. Shown while DQT is on.
+  Without the toolkit it is made but stays hidden, and its key still presses
+  it. Both keys are in the profile.
+- Its first place (author, 2026-11-28: "when I first saw it, it was in an odd
+  place, not near where I had move the DQT Target List Box on my screen. Can we
+  put the button near where the box is, not where we initially put it by
+  default or think it should be?"): `DQT.PlaceTargetButton`, at the end of each
+  rebuild (after the box is drawn), out of combat. The first time this character
+  shows the button with no saved place, its right edge goes 20 px left of the
+  Target Box's left edge (author, same day: "Make sure you place the button at
+  the usual widget-snap distance (20px?) away from the top left of the box"; the
+  toolkit's Layout.lua `local GAP = 20`, not exposed, so DQT's `BUTTON_GAP` names
+  it), its top level with the box's top, so the toolkit counts them as snapped
+  (Layout.lua `Snapped`: side by side GAP apart within 1.5 px, overlapping) and a
+  Shift-drag moves both (a test runs the toolkit's own layout code); on the right,
+  20 px from the box's right edge, when the left side would be off screen; and that place is saved in `db.button.position` as a drag saves it
+  (the toolkit's `{point = "CENTER", relativePoint = "BOTTOMLEFT", x, y}` in the
+  widget's own units; Layout.lua `MoveTo`, Widgets.lua `Place`), so the toolkit
+  restores it as any widget's. The box's edges come from its one anchor on
+  UIParent (not `GetLeft`, which can make the client lay out other frames inside
+  ours; the toolkit's Layout.lua `Center` says why). A place the player saved
+  is kept. The box hidden, or with no anchor: the fixed default stays. Done
+  once per character (`db.buttonPlaced`, a character key of the profile); a
+  rebuild in combat waits for the next one. No toolkit change was needed: the
+  widget's store is DQT's own `db.button`.
+- `/dqt reset_box` (author's brief: keep it consistent with the first place):
+  the toolkit's `ResetWidgets` puts the box and the button at their defaults,
+  then `PlaceTargetButton(true)` puts the button beside the box's first place
+  and saves it. In combat the secure button cannot move: the toolkit puts it at
+  its fixed default when combat ends. The fixed default (`BUTTON_POINT`, TOPRIGHT
+  -440, -220) overlaps the box's first place (TOPRIGHT -240, width 240); it is
+  now used only with the box hidden.
+- Chat's "updates after combat" names the target button (`DQT.AfterCombatText`).
+  The box header says "Targeting off" while `/dqt off` is in effect.
+- Key: Bindings.xml `CLICK DyresQuestTargetingButton:LeftButton`, `runOnUp`,
+  category "Dyre's AddOns", named "Press the target button"; a binding presses
+  the button also while it is hidden. Set on DQT's own page (author: "set a
+  keybind on it directly in our settings") with the game's own row,
+  `CreateKeybindingEntryInitializer(bindingIndex)` (Blizzard_Keybindings.lua), the
+  index found with `GetNumBindings`/`GetBinding`; the settings panel saves
+  bindings when it closes (Blizzard_SettingsPanel.lua OnHide, `SaveBindings`).
+  Without that function, the key is set under Key Bindings only.
+- The key shows in the button's top-right corner (`GetBindingText(key, 1)`, as
+  Blizzard's ActionButton.lua) and in its tooltip ("Key: Shift-F", or how to set
+  one), redrawn on UPDATE_BINDINGS.
+- A macro cannot press it (`/click` does not press AddOn buttons), and it cannot
+  go on an action bar; its key binding is how a keyboard or a controller presses
+  it (the reason the macro could go, see "The targeting text"). `/dqt list` lists
+  the names left out under the box's title; `/dqt debug` the button's state,
+  letters, and text.
+- Settings: first on the page, the button's size (author: "Move and relabel
+  the Size and reset size button up"): "Target button size", with no Reset row
+  (author, 2026-11-28: "there is a default tick at 100% that serves the same
+  purpose"). The toolkit's `AddWidgetSettings` always adds a Reset row, so
+  Options.lua makes the slider itself (the toolkit's variable name, the widget's
+  `GetSetting`/`SetSetting("scale")`) with the toolkit's
+  `AddDefaultTick` (`SizeSliders`, as for the box). No setting or tooltip names a macro (a test checks;
+  RestedXP's own targeting macro is the one exception). Then, last on the page (author, 2026-11-28: "add them to the
+  dialog, and put all the keybinds beneath the target button section"): heading
+  "Key Bindings" with the game's row for each binding of Bindings.xml, the target
+  button's first, then add, add exact, remove, clear, re-sync (Options.lua
+  `KEY_BINDINGS`). Without `CreateKeybindingEntryInitializer`, no heading and no
+  rows.
+
 ### Commands
 
 - Key bindings (author-approved, 1.4.1): Bindings.xml, header
@@ -732,8 +851,10 @@ minimap menu, and widgets (contract 2). The Quest Target box is a widget.
   a global's text or the string itself), and a header only makes a blank gap. Keys
   are saved by binding name, so bound keys stay. With "Add
   target to the hit list", "Add target to the hit list (exact name)", "Remove
-  target from the hit list", and "Re-sync with your active guide". Each runs
-  `SlashCmdList.DYRESQUESTTARGETING` with `add`, `add_exact`, `remove`, or `resync`, so it has the same checks and works in combat;
+  target from the hit list", "Clear the hit list" (author, 2026-11-28), "Re-sync
+  with your active guide", and "Press the target button" (a CLICK binding; see
+  "The target button"). Each runs `SlashCmdList.DYRESQUESTTARGETING` with `add`,
+  `add_exact`, `remove`, `reset`, or `resync`, so it has the same checks and works in combat;
   no new global and no button click (`/click` does not press AddOn buttons). The
   `BINDING_` names are set in Core.lua. The game reads Bindings.xml by name, so the
   TOC does not list it.
@@ -741,9 +862,9 @@ minimap menu, and widgets (contract 2). The Quest Target box is a widget.
   so), as `/dqt options` does. `/dqt list` lists the focused quest, the names
   most wanted first with where each came from (and drop rates), names left
   out, and whether QuestieDB is loaded. `add`, `add_exact`, `remove`,
-  `reset` (the hit list), `on`, `off` (the macro switch), `resync` (the active guide), `unlock` and `lock`
+  `reset` (the hit list), `on`, `off` (targeting), `resync` (the active guide), `unlock` and `lock`
   (the toolkit's `Unlock`/`Lock`, as `/mtf` and `/dbr`: the toolkit's one
-  `Dyre:` line, no DQT line), `reset_box` (`ResetWidgets`; not `reset`, which
+  `Dyre:` line, no DQT line), `reset_box` (`ResetWidgets`, then the button beside the box; not `reset`, which
   already clears the hit list), `debug` (runs even when DQT is unavailable; 1.8.1 adds the client's `GetLocale()` and
   QuestieDB's name language, `LibQuestieDB.l10n.currentLocale`, a private field shown only,
   because QuestieDB 1.1.4 has French names for 10,945 of 15,560 NPC IDs and the rest stay English). Backup slash `/questtargeting`; a clash on `/dqt` is
@@ -769,8 +890,8 @@ minimap menu, and widgets (contract 2). The Quest Target box is a widget.
   bindings, read by the game by name). Commands parses `/dqt`; Core
   owns saved settings and their repair, the login banner, install and API
   checks, slash conflict reporting, the hit list, refresh scheduling, joining
-  Dyre's Toolkit, and startup; Quest builds the focused quest's names; Macro builds and writes the
-  macro; Box draws the Quest Target box; Options owns the settings page and
+  Dyre's Toolkit, and startup; Quest builds the focused quest's names; Macro builds the target
+  button's text, owns the button, and deletes the old macro once; Box draws the Target Box; Options owns the settings page and
   the spellbook list.
 - The suite loads the real Dyre's Toolkit (Core, Layout, Widgets, Settings,
   Profiles) from ../DyresToolkit when that folder exists, else the copy in
@@ -834,7 +955,7 @@ minimap menu, and widgets (contract 2). The Quest Target box is a widget.
 
 ## Safety and error reporting
 
-- Validate commands and names before changing settings or the macro. Treat bad
+- Validate commands and names before changing settings or the targeting. Treat bad
   commands, missing APIs, and mixed installs as expected failures with concise
   feedback prefixed `DQT:`.
 - Never prompt or open popups in combat. Never swallow errors with blanket
