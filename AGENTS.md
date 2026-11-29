@@ -911,8 +911,7 @@ Guides Viewer Forever's action bar buttons are `SecureActionButtonTemplate` with
   dated status reports or test-result logs to the docs; CHANGELOG.md is the
   release record. Keep README's claims true.
 - The project uses the MIT License. The public author name is `Dyre` (TOC
-  `## Author`, login banner, listings); LICENSE keeps the legal name, John
-  Bedworth, and the release builder requires that exact notice.
+  `## Author`, login banner, listings); LICENSE holds the name Dyre, and the release builder requires that exact notice.
 - The TOC has `## Group: DyresToolkit`, so DQT nests under Dyre's Toolkit in
   the in-game AddOn list. Its `## Category: Quests` groups it only when the
   toolkit is missing; keep that identical to the CurseForge main category,
