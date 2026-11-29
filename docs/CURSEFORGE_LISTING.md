@@ -28,15 +28,18 @@ One target button, aimed at the mobs and NPCs your focused quest still needs, pl
 
 ## Screenshots
 
-Upload the PNG files in the project's Images (Media) tab, each with its title
-and caption. CurseForge's support pages state no format for these images
-(only the logo must be a PNG), so use the PNGs.
+Upload the images in the project's Images (Media) tab in this order, each
+with its title and caption, and set the first as the featured image. Each
+file is under CurseForge's 2 MB limit.
 
 | File | Title | Caption |
 | --- | --- | --- |
-| artwork/screenshots/quest-target-box.png | The Target Box | Your focused quest, its targets most wanted first with drop rates, the names the target button has no room for, and your hit list. |
-| artwork/screenshots/settings-macro-and-markers.png | Settings: targeting | Size the target button, pick the raid markers, choose what to do on a mob, and turn on the integrations with Questie, Zygor, RestedXP, and TomTom. |
-| artwork/screenshots/settings-quest-target-box.png | Settings: the Target Box | Choose what starts folded, the style, width, maximum height, text size, and opacity. |
+| artwork/screenshots/quest-mob-skulled.png | One press finds your quest mob | Can't see the bear in that dark forest? Neither could I. One press of the target button found a Grizzled Thistle Bear for my quest and put a skull on it. |
+| artwork/screenshots/target-button-and-box.png | The target button and the Target Box | The Target Box shows who the button looks for, most wanted first, with drop rates. Press the button or its key, and you target the best one near you. |
+| artwork/screenshots/hit-list-add.png | Add any mob to your hit list | Click the plus with no target and type a name. The target button then looks for that mob or NPC too, even when no quest needs it. |
+| artwork/screenshots/hit-list-npc-marked.png | NPCs get a green triangle | With Onu on my hit list, one press found the NPC and put a green triangle over it. Quest mobs get a skull. |
+| artwork/screenshots/settings-targeting.png | Settings: targeting | Size the target button, pick your markers, choose what to do on a mob, and pick which quest helper or leveling guide it follows. |
+| artwork/screenshots/settings-target-box.png | Settings: Target Box and keys | Choose the Target Box's style, size, and what starts folded, and set every key right on the page. |
 
 ## Description
 
@@ -50,7 +53,9 @@ This doc is the source: change the text here first, then paste it into
 CurseForge. It is written in the author's voice (the dyre-voice skill).
 
 ```markdown
-RestedXP's targeting macro was the one part of RestedXP I still wanted, but it's one account macro that all my characters share, and it follows the guide, not my quest log. So I built my own. Dyre's Quest Targeting shows the quest you're focused on and keeps a target button up to date with what that quest still needs. Press the button, or its key, and it targets the mob or NPC and marks it. You can add your own targets to a "hit list" too. It works best with Questie.
+In classic, for the umpteenth time running through the leveling process, I relied on RestedXP and Zygor's guides to catch up to my friends. But, when I started playing Forever, I wanted to go at my own pace and explore the world. RestedXP's targeting macro was the one part of RestedXP I still wanted, but it's one account macro that all my characters share, and it follows the guide, not my quest log. So I built my own.
+
+**Dyre's Quest Targeting** shows the quest you're focused on and keeps a target button up to date with what that quest still needs. Press the button, or its key, and it targets the mob or NPC and marks it. You can add your own targets to a "hit list" too. It works best with QuestieDB (I still think Questie's user experience is better than the built in Quest Journal, for now). I also wanted something similar to RestedXP's targeting macro when I used Zygor, which lacked that one-button-targeting feature. So, I made it work with Zygor, Questie, and RestedXP - while solving the problems I saw in each. For example, RestedXP's little blue arrow lacks. So we also work with TomTom and the in-game waypoint marker for the optimal quest navigation experience, too.
 
 ### What it targets
 - **Your focused quest's mobs.** The button looks for the mobs the quest still needs. When you finish an objective, DQT takes its mobs out and says so in chat, and you can turn off "Say targeting changes in chat" if you'd rather not see those lines.
