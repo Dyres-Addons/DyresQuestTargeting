@@ -36,7 +36,7 @@ In-game captures by the author on the Forever beta client, in `screenshots/`
   the target button, a Grizzled Thistle Bear targeted with the skull on its
   target frame, the button and the Target Box ("Buzzbox 525 (Questie)") at
   the right. Uncropped. The bear is hard to see in the dark forest on
-  purpose (John: "The point of the macro is it finds mobs you can barely
+  purpose (Dyre: "The point of the macro is it finds mobs you can barely
   see").
 - `screenshots/hit-list-add.png` (1.9.0, 2026-11-29): the target button and the
   Target Box ("Buzzbox 525 (Questie)", hit list 0) with the "Mob name to add"
@@ -67,7 +67,7 @@ Kept in the folder, not in the listing:
   the macro", which 1.9.0 renamed, so it is not a gallery shot.
 
 The 1.1.0 shots (`quest-target-box.png`, `settings-macro-and-markers.png`,
-`settings-quest-target-box.png`) were deleted on 2026-11-29 (John); git
+`settings-quest-target-box.png`) were deleted on 2026-11-29 (Dyre); git
 history keeps them.
 
 Suggested later shots: `/dqt list` in chat. Retake a screenshot when the feature it shows changes

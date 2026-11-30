@@ -832,7 +832,7 @@ BINDING_NAME_DQT_REMOVE_TARGET = "Remove target from the hit list"
 BINDING_NAME_DQT_CLEAR_HIT_LIST = "Clear the hit list"
 BINDING_NAME_DQT_RESYNC = "Re-sync with your active guide"
 
--- Dyre's Toolkit Profile (Toolkit 2.10.0; John, 2026-11-15): the toolkit keeps a
+-- Dyre's Toolkit Profile (Toolkit 2.10.0; Dyre, 2026-11-15): the toolkit keeps a
 -- copy of this character's settings, to copy to another character, export, and
 -- import; DQT keeps its live settings here. These keys stay with this character:
 -- the hit list (mobs of this character's quests and places), the opener (a

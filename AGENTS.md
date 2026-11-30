@@ -19,12 +19,12 @@ prefix `DQT:`. Listings say plainly that it is for WoW: Forever.
 
 - No macro (author, 2026-11-28, 1.9.0): the "! Target (DQT)" macro and its
   settings ("Target with", `db.targetMode`; "Use an account-wide macro",
-  `db.accountMacro`) are gone. John's reasons: a controller presses the target
+  `db.accountMacro`) are gone. Dyre's reasons: a controller presses the target
   button through its key binding, so no one needs an action bar slot; and he
   played about 4 to 5 hours with the button alone. The target button (see "The
   target button") does all targeting. In this file, "the macro" in older
   sections means the button's macro text (`DQT.BuildMacro`, kept by name).
-- The old macro is deleted once (`DQT.RemoveOldMacros`; John: "delete it once
+- The old macro is deleted once (`DQT.RemoveOldMacros`; Dyre: "delete it once
   and tell once"): at the first rebuild after login, out of combat (in combat it
   waits for `PLAYER_REGEN_ENABLED`, `FlushTargets`), by exact name only, "! Target
   (DQT)" and the pre-release "! Quest Targets", in the character's macros, and in
@@ -66,7 +66,7 @@ prefix `DQT:`. Listings say plainly that it is for WoW: Forever.
   `/use`, not `/cast`, in every Dyre's AddOn macro: one letter shorter; with
   no item of that name it casts the spell), each rank
   up to the one the spellbook shows. The rank is the spellbook's own subtext
-  ("Rank 3", "Rang 3", "等级 3"; 1.6.1, John: "Yes, fix all six"): its one
+  ("Rank 3", "Rang 3", "等级 3"; 1.6.1, Dyre: "Yes, fix all six"): its one
   number gives the rank, and the macro uses the client's words with that number
   changed. Only harmful spells
   (`C_Spell.IsSpellHarmful`) that cast in 1 second or less
@@ -581,7 +581,7 @@ minimap menu, and widgets (contract 2). The Target Box is a widget.
   Options makes the page with `RegisterSettingsCategory`, under "Dyre's
   AddOns", with the same settings and Integrations section heading. `/dqt` still
   opens DQT's own page.
-- Dyre's Toolkit Profile (Toolkit 2.10.0; John, 2026-11-15 and 2026-11-17: "one
+- Dyre's Toolkit Profile (Toolkit 2.10.0; Dyre, 2026-11-15 and 2026-11-17: "one
   place to go to persist your profile"; ../DyresToolkit/docs/PROFILES.md): Core's
   `JoinProfile`, from `LoadDB` (after the saved settings load, before the box), calls
   `RegisterProfilePart{addon, title, current = DyresQuestTargetingDB, sanitize =
@@ -603,7 +603,7 @@ minimap menu, and widgets (contract 2). The Target Box is a widget.
 - Otherwise (an older toolkit, or no page from it), DQT has a top-level page,
   no box, and a hidden target button that only its key presses; at login, one
   chat line says to install or update Dyre's Toolkit from CurseForge. Nothing
-  more (John, 2026-11-28: the toolkit is a required dependency).
+  more (Dyre, 2026-11-28: the toolkit is a required dependency).
 
 ### The Target Box (built 1.1.0; author-approved design, 2026-10-20)
 
@@ -763,7 +763,7 @@ Guides Viewer Forever's action bar buttons are `SecureActionButtonTemplate` with
   condition tests the target before the line runs, so it cannot skip a corpse the
   line finds (`/targetexact` takes the nearest of that name, alive or dead); but a
   live unit, once found, stops the lines after it, and a `/targetexact` that finds
-  nothing leaves the target alone (John, found in client, 2026-11-28). So a corpse
+  nothing leaves the target alone (Dyre, found in client, 2026-11-28). So a corpse
   of a more wanted name no longer hides a live, less wanted one. The same marker,
   opener, and go-back lines follow. Cost: with only corpses found, the go-back line
   can land on an earlier corpse, not the player's own target.
@@ -846,7 +846,7 @@ Guides Viewer Forever's action bar buttons are `SecureActionButtonTemplate` with
 
 - Key bindings (author-approved, 1.4.1): Bindings.xml, header
   "Dyre's Quest Targeting", category "Dyre's AddOns" on every binding (Toolkit lead,
-  2026-11-26, John: ours "should not be there" under AddOns; Toolkit 2.16.0 does the
+  2026-11-26, Dyre: ours "should not be there" under AddOns; Toolkit 2.16.0 does the
   same): the category is the section's name (Keybindings.lua `GetBindingCategoryName`,
   a global's text or the string itself), and a header only makes a blank gap. Keys
   are saved by binding name, so bound keys stay. With "Add

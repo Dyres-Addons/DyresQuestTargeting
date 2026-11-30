@@ -2500,7 +2500,7 @@ test("box: with no focused quest it shows a hint, and the hit list stays usable"
     equal(classic.dqt.box.shown, true)
     equal(boxLines(classic)[1], "No focused quest")
     equal(boxLines(classic)[2], "Focus a quest in Questie's tracker (right-click a quest).")
-    -- The hit list starts folded on John's characters: it can still be reached.
+    -- The hit list starts folded on Dyre's characters: it can still be reached.
     local state = fixture({classic = true, quests = TWO_QUESTS, questie = {}, realDefaults = true})
     equal(state.env.DyresQuestTargetingDB.startHitListFolded, true)
     equal(state.dqt.box.shown, true)

@@ -62,7 +62,7 @@ local INPUT_PROMPT_EXACT = "Mob name to add (exact name)"
 local INPUT_ROW = 20
 local CLEAR_TIP = "Clear the hit list."
 local HIT_LIST_TIP = "Show or hide the hit list."
--- Names the active guide (John, 2026-11-14: "can we make it say 'Re-sync with
+-- Names the active guide (Dyre, 2026-11-14: "can we make it say 'Re-sync with
 -- {Questie|Rested XP|...}' instead of the generic 'active guide'?"); %s is its
 -- label (Core.lua's ACTIVE_GUIDE_LABELS).
 local RESYNC_TIP = "Re-sync with %s: target its current step again, and focus its quest in Questie's tracker."

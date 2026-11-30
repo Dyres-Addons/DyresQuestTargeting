@@ -1,7 +1,7 @@
 local _, DQT = ...
 
 -- The target button's macro text (author, 2026-11-28): the "! Target (DQT)" macro
--- is gone. John: a controller presses the button through its key binding, so no
+-- is gone. Dyre: a controller presses the button through its key binding, so no
 -- one needs an action bar slot, and he played 4 to 5 hours with the button alone.
 -- Icon file ID 132177, "Hunter Marksman".
 local BUTTON_ICON = 132177
@@ -159,7 +159,7 @@ local function FindMacro(name, account)
     end
 end
 
--- Once per character (John: "delete it once and tell once"): the macros DQT made
+-- Once per character (Dyre: "delete it once and tell once"): the macros DQT made
 -- before 1.9.0, by their exact names, in this character's macros, and in the
 -- account's when this character used "Use an account-wide macro"
 -- (db.removeAccountMacro, set from the old setting on load). Macros change only
