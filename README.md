@@ -392,7 +392,7 @@ focus, and the target button keeps working.
 
 ## With Polestar
 
-With **Polestar** installed, "Follow Polestar's current step" (under
+With **Polestar** installed, "Follow Polestar's current step (Experimental)" (under
 "Integrations") is on by default; without it, it is greyed out. DQT targets the
 mobs of the step Polestar shows: its kill goals, the mobs that drop what it
 collects, and, for a quest objective, that objective's mobs (with QuestieDB). The

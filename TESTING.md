@@ -122,7 +122,7 @@ With `/dqt debug` for details:
     marker switch reads "Mark targets"; the headings read "Integrations" and
     "Target Box"; no tooltip says "Experimental"; "Key Bindings" is last. No on/off switch: with
     `/dqt off`, `/reload` says "/dqt on turns it back on".
-49. With Polestar (Dyre, 2026-11-30; Forever). "Follow Polestar's current step" is on,
+49. With Polestar (Dyre, 2026-11-30; Forever). "Follow Polestar's current step (Experimental)" is on,
     under "Integrations", after QuestTrail's; without Polestar it is greyed out with
     "Needs Polestar". "Active guide" lists "Polestar". (a) On a kill step, `/dqt list`
     says "(Polestar's step N of <guide>)" and lists the step's mobs, the one

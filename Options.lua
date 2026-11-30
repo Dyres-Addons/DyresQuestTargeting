@@ -472,7 +472,7 @@ function DQT.InitializeOptions()
             .. "as a change. QuestTrail's own compass is left alone." .. NEEDS_QTR), QuestTrailLoaded)
     -- Dyre, 2026-11-30: "Yes, build it". One sentence (the lead's brief), plus the
     -- greyed-out line every Follow switch has.
-    Needs(Flag("DQT_PST_FOCUS", "Follow Polestar's current step", "pstFocus", true,
+    Needs(Flag("DQT_PST_FOCUS", "Follow Polestar's current step (Experimental)", "pstFocus", true,
         "With Polestar installed, also target the mobs and NPCs of its current step and of its \"While you're "
             .. "here\" lines." .. NEEDS_PST), PolestarLoaded)
     -- Which focus drives DQT (author-approved, 2026-11-14). The list, read each time

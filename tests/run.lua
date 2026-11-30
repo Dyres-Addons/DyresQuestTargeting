@@ -1217,9 +1217,13 @@ test("every integration setting sits under the Integrations heading; none says e
     for _, object in ipairs(list) do
         local text = tostring(object.header) .. " " .. tostring(object.setting and object.setting.name)
             .. " " .. tostring(object.tooltip)
-        lacks(text, "xperimental", "author, 2026-11-28: \"we've proven these work well\"")
+        if not (object.setting and object.setting.variable == "DQT_PST_FOCUS") then
+            lacks(text, "xperimental", "author, 2026-11-28: \"we've proven these work well\"")
+        end
         lacks(text, "caution")
     end
+    equal(list[heading + 6].setting.name, "Follow Polestar's current step (Experimental)",
+        "Dyre, 2026-11-30: \"Mark that one experimental\"")
     equal(list[heading + 2].setting.name, "Follow Zygor's current step")
     equal(list[heading + 3].setting.name, "Follow RestedXP's current step")
     local bare = fixture({noSectionHeaders = true})

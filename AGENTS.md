@@ -523,7 +523,7 @@ dqt-polestar-notes.md.
   `Polestar.Names.Npc`. `DQT.PolestarAvailable` needs version 1 and GetGuide,
   GetStepIndex, GetStepView, and On; installed without them (`DQT.PolestarUnreadable`),
   one chat line at login, the switch greyed out, and the quest focus.
-- "Follow Polestar's current step" (`db.pstFocus`, default on, part of the profile), after
+- "Follow Polestar's current step (Experimental)" (Dyre, 2026-11-30: "Mark that one experimental"; the only integration so marked) (`db.pstFocus`, default on, part of the profile), after
   QuestTrail's switch; "Active guide" lists "Polestar" (`pst`); `guideFocus` "pst"; at
   login after Zygor, RestedXP, OpenXP, and QuestTrail. Step key: guide id and index.
 - Signals: `Polestar.On` for STEP_CHANGED, STEP_UPDATED, WAYPOINT_CHANGED, and
@@ -608,7 +608,7 @@ That heading holds every setting for another AddOn (author, 1.3.0, renamed
 from "Questie Synchronization": "I had a hard time finding the setting"),
 in this order: "Follow Questie's tracker focus", "Follow Zygor's current
 step", "Follow RestedXP's current step", "Follow OpenXP's current step", "Follow
-QuestTrail's current step", "Follow Polestar's current step", "Active
+QuestTrail's current step", "Follow Polestar's current step (Experimental)", "Active
 guide", "Keep Questie's and the game's focus in sync", and "Point TomTom at the focused
 quest". Above it, the targeting settings: "Target with", the button's size
 and opacity, the markers, "Ping targets", the opener, "Smart targeting mode", and "Say targeting changes in chat". Only the place changed:
