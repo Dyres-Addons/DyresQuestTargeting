@@ -32,6 +32,9 @@ local COMMANDS = {
     button_probe = {handler = "ButtonProbe", takesName = true},
     probe_fill = {handler = "ProbeFill", takesName = true},
     probe_hit = {handler = "ProbeHit", takesName = true},
+    cycle_probe = {handler = "CycleProbe", takesName = true},
+    probe_group = {handler = "ProbeGroup", takesName = true},
+    scan_probe = {handler = "ScanProbe", takesName = true},
 }
 
 function DQT.ParseCommand(message)

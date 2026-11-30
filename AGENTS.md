@@ -860,7 +860,10 @@ Guides Viewer Forever's action bar buttons are `SecureActionButtonTemplate` with
   toolkit's bar rule (Widgets.lua, `BAR_OPACITY_VERSION` 1, `MOUSEOVER_OPACITY`
   80): the mouse over it shows at least max(80, setting)%, and unlocked shows
   100% (`DQT.TargetButtonAlpha`, from the widget's `onOpacity` and `onUnlock` and
-  the button's OnEnter and OnLeave). That is why 0% is allowed. `SetAlpha` is not
+  the button's OnEnter and OnLeave). That is why 0% is allowed. While it glows,
+  the same at least max(80, setting)% (Dyre, 2026-11-29: "80% when glowing"; the
+  glow is a texture on the button, so a low opacity hid it too), applied by
+  `UpdateGlow`; when the glow ends, back to the setting, or the mouse-over rule. `SetAlpha` is not
   protected, so it applies in combat too. Not a toolkit bar (`LayoutButtons`):
   that adds an in-combat opacity and an orientation flip, which one button does
   not need.
@@ -930,6 +933,444 @@ Guides Viewer Forever's action bar buttons are `SecureActionButtonTemplate` with
   button's first, then add, add exact, remove, clear, re-sync (Options.lua
   `KEY_BINDINGS`). Without `CreateKeybindingEntryInitializer`, no heading and no
   rows.
+
+### Cycling target groups (built, not released; Dyre approved the build 2026-11-29 after the probes passed)
+
+As built (Macro.lua; the design and its probe evidence follow below):
+- `DQT.PackGroups(targets, settings, limit, maxGroups)`: strict priority order, each
+  group filled to `DQT.GroupLimit()` (BUTTON_LIMIT - 1, 255), with every fixed line;
+  once a name does not fit in the last group (`DQT.MAX_GROUPS`, 10), every later
+  name is left out ("Not targeted (no room)"). `BuildMacro` is group 1 at
+  `MACRO_LIMIT`. Names keep the space after "]" (probe d); the marker line keeps
+  its spaces and its `noharm` ((e) not measured; the 7-byte saving is not built).
+- The button: attributes `dqt-group1..N`, `dqt-groups`, `dqt-next`; the wrap
+  (`DQT.CYCLE_GROUP_PRE`, `CYCLE_GROUP_POST`, installed at the first write out of
+  combat) as the cycle probe proved it ((a) swap on the same press, also in combat;
+  (b) wrap; (c) the post-snippet sees the target that press found; (f) the read
+  before the press sees a corpse). A write and the end of combat
+  (`DQT.ResetCycle` from `FlushTargets`) put the counter at group 1. One group:
+  the snippets do nothing. A probe holding the button sets `dqt-groups` 0, and
+  the cycling snippet steps aside while the cycle probe's count is set.
+- Refresh (Core.lua): the priority list packed for the box, `/dqt list`, and
+  TomTom (`DQT.current`); "Macro" alone packs one group at 255. The button's groups
+  come from `DQT.SeenFirst(targets)` (seen targets moved to the most wanted end)
+  when anything is seen, else the same groups. The macro is `BuildMacro` of the
+  plain list; with "Both", `current.notInMacro` (its left-out names) is the box's
+  greyed "Not in the macro" section (`DQT.NOT_IN_MACRO_TITLE`).
+- The scan: a frame on NAME_PLATE_UNIT_ADDED/REMOVED, UPDATE_MOUSEOVER_UNIT,
+  PLAYER_TARGET_CHANGED, UNIT_DIED, and PLAYER_REGEN_DISABLED (each checked with
+  `C_EventUtils.IsEventValid`). Finds: plates by token; mouseover and target reads
+  by GUID (else name), each dropped after 30 s by a one-shot timer, at UNIT_DIED,
+  or when a read finds that unit dead (by GUID, or by name for finds kept by name).
+  Players, dead units, and units with a secret dead flag or both GUID and name
+  secret give no find. A find matches a target by NPC ID, else by name as its
+  line targets (exact: the whole name; similar: contained). A change of the seen
+  set asks for the coalesced rebuild.
+- The glow: a gold `CheckButtonHilight` texture (ADD) on the button, shown while
+  anything sought is seen, in combat too (Dyre, 2026-11-29: "Glow whenever near";
+  he chose this over the first build, which in combat glowed only while the group
+  the next press runs held a seen name). In combat the text cannot change, so a
+  press may run another group first. Updated on finds, writes, presses
+  (PostClick), and the start and end of combat.
+- `/dqt debug`: the groups (names, letters), the counter, the wrap, the glow, and
+  the seen set, for diagnosis only. The box, `/dqt list`, tooltips, and chat show
+  only the priority list.
+- Not measured in client before release: the whole flow (TESTING.md 47), the
+  glow texture's look, and a dungeon (forbidden plates).
+
+The design as approved, with its probe evidence:
+
+Dyre: "We're going to create as many macros as it takes to fit all the mobs being
+sought, in priority order. We're going to put the highest priority mobs in macro 1.
+Next highest in 2, and so on. When the button gets clicked, we start with 1, then
+cycle. The cycle will revisit 1 the most, 2 the next most frequently, and so on.
+The '! Target' macro we write (if users opt in to the macro) will essentially be
+the same as macro 1, with no ability to cycle. The button will cycle something like
+this (assuming it takes, let's say 4 macros to fit everything) 1, 2, 1, 2, 3, 1, 2,
+3, 4,... or something like that." Nothing here is built until Dyre approves it.
+
+- A nameplate scan beside the cycling (Dyre, 2026-11-29,
+  approved: "RareScanner is installed in the Forever folder. That's another
+  approach - we read nameplates and mouseover events and highlight a targeting
+  button if we find something we're scanning for. We can use mob id's and a
+  hashtable lookup, which might work too."). Facts from RareScanner (read only,
+  no code copied; `_forever_\Interface\AddOns\RareScanner\Core\Service\
+  RSEventHandler.lua`): it registers NAME_PLATE_UNIT_ADDED and
+  UPDATE_MOUSEOVER_UNIT (1029-1030), handles PLAYER_TARGET_CHANGED (234-259) and
+  UNIT_DIED (217-231), turns a GUID into an NPC ID with
+  `C_CreatureInfo.GetCreatureID` (203, 226, 248), checks `issecretvalue` on every
+  GUID, name, and `UnitIsDead` read (44, 67, 77-78, 174-175), and a find in combat
+  waits as `pendingToShow` until PLAYER_REGEN_ENABLED (185-194). Pinned source
+  (943764493e): NAME_PLATE_UNIT_ADDED and NAME_PLATE_UNIT_REMOVED, and
+  FORBIDDEN_NAME_PLATE_UNIT_ADDED/REMOVED for plates AddOns may not read
+  (NamePlateManagerDocumentation.lua 90-145; Blizzard_NamePlates.lua 14-17);
+  UNIT_DIED (UnitDocumentation.lua 4223-4231, payload unitGUID,
+  `SecretWhenUnitIdentityRestricted`); `UnitGUID` is
+  `SecretWhenUnitIdentityRestricted` (1241-1253), `UnitName`
+  `SecretWhenUnitNameIdentityRestricted` (2489-2501); `GetCreatureID` takes
+  secret arguments only from untainted code (CreatureInfoDocumentation.lua 50-62),
+  so DQT checks `issecretvalue` before calling it.
+  - Cycling stays the button's core; the scan adds the glow and found mob first (Dyre,
+    2026-11-29: "Cycling will still be necessary; in Forever and Classic - the
+    nameplate distance is hard-limited to 20m (IIRC), where /tar has a 100m range.
+    Or the user could accidentally toggle off plates."). Checked: the nameplate
+    distance is the CVar `nameplateMaxDistance`, default 45 on Forever and 41 on
+    Classic Era (Ketho/BlizzardInterfaceResources Resources/CVars.lua, forever and
+    classic_era branches); Classic Era's settings slider runs 20 to 41 (local
+    classic_era source, Blizzard_SettingsDefinitions_Frame/Classic/
+    NameplatesOverrides.lua 21-24), and Forever's settings have no distance slider
+    (pinned Camelot/NameplatesOverrides.lua 34: "Classic-only settings, such as
+    Nameplate Distance"). Whether the client caps a higher value, and the distance
+    plates really appear at, are not in the source: the scan probe measures it.
+    `nameplateShowEnemies` defaults to 0 on both (enemy plates off until the player
+    turns them on). `/target` and `/targetexact` call `TargetUnit(name)` and
+    `TargetUnit(name, true)` (pinned SlashCommands.lua 479-497); their range is in
+    the client, not the source, so the probe tests `/targetexact` on a far mob.
+    Without plates (off, or a mob beyond plate range) everything works through
+    cycling, and only the glow and found mob first are missing; mouseover still
+    feeds both.
+  - Scan: a lookup table of the sought NPC IDs (each target's `id`, from QuestieDB
+    or a guide; the hit list and names without an ID go in a name set, lowercased:
+    an exact entry matches the whole name, a similar entry ("/tar") matches when
+    the plate's name contains it). Events only: NAME_PLATE_UNIT_ADDED reads the
+    plate unit (not a player, not dead, GUID and NPC ID when not secret, else the
+    name when not secret, else ignored) and keeps a find keyed by the plate token;
+    NAME_PLATE_UNIT_REMOVED drops it; UNIT_DIED drops the find with that GUID
+    (when not secret); UPDATE_MOUSEOVER_UNIT and PLAYER_TARGET_CHANGED read the
+    unit the same way, for mobs with no plate (plates off), keyed by GUID, each
+    dropped by UNIT_DIED, by a later read that finds it dead, or by a one-shot
+    `C_Timer.After` (proposed 30 s; a single timer per find, not polling). FORBIDDEN_
+    plates (instances) are never read. The sought set is rebuilt with each
+    targeting rebuild; finds are matched again then.
+  - Found mob first (Dyre, 2026-11-29, approved; replaces "glow only"): when the
+    scan sees one or more sought live mobs, the button glows and, out of combat,
+    its text puts the most wanted of the seen mobs first. The reason, to keep: "the
+    glow makes a promise": a press must get the mob the glow is about. How:
+    - The priority list is reordered for the button only: the seen names first,
+      among themselves by priority, then every other name in priority order. That
+      list is packed into groups as usual (each filled to 255 bytes), so group 1
+      starts with the seen mob and is filled with the most wanted of the rest; no
+      name is lost, the ones pushed out of group 1 move into the next groups.
+    - The counter: each such rewrite (out of combat only) puts the counter back to
+      group 1, so the seen-first group takes group 1's slot and the next press gets
+      the seen mob. With reset after a hit, a press that finds it starts the next
+      search at group 1 again; a miss moves on through the groups as designed, so
+      the far, more wanted mobs stay one press away.
+    - When: the near set's changes ask for the usual coalesced rebuild (0.2 s);
+      only a change of the seen names (not a plate of a mob already seen) rewrites.
+      In combat nothing secure changes: the glow still shows and a press runs the
+      cycle as it stands. At PLAYER_REGEN_ENABLED the latest seen set applies.
+    - When nothing sought is seen any more (plates gone, corpse, out of range, the
+      mouseover find expired): the plain cycle text again, out of combat, counter
+      at group 1, glow off.
+    - In combat the glow cannot keep its promise if the next press runs another
+      group. Decided (Dyre, 2026-11-29: "Glow whenever near"): the glow shows
+      whenever a sought live mob is seen, in combat too.
+  - Glow: a plain texture on the button (built in, ADD blend), shown as above and
+    hidden when the near set empties (the last find removed, died, or expired). A
+    texture is not a protected frame, so it changes in combat too. It shows only
+    while the button is shown: with "Macro" alone there is no glow and no found
+    mob first.
+  - The macro: "! Target (DQT)" stays plain group 1 of the priority list, never
+    scan-driven. A macro also changes only out of combat, every `EditMacro` writes
+    the player's macro list, and plates come and go often, so following the scan
+    would rewrite it many times a minute; it has no glow to make a promise; and
+    the "Not in the macro" indicator then stays true. No reason found otherwise.
+  - UI: still the pure priority list; the glow is the only player signal. No
+    near-name highlight in the box, and the box's order does not change when the
+    button's does.
+  - What the probes must confirm first: the scan probe, (e) that a plate's name or
+    NPC ID is readable out of combat in the open world (without that, no found
+    mob first), and (f) that NAME_PLATE_UNIT_ADDED arrives as a mob comes into
+    plate range; the cycle probe (a) that a text set on the button runs on the next
+    press. The delay from a plate appearing to the new text is the event plus the
+    0.2 s coalesce, out of combat; the scan probe's saved log gives each read's
+    time since the probe started (`at`), so a sought mob's first read can be
+    compared with when it came into view.
+  - Dead mobs: a find is dropped at UNIT_DIED, at plate removal, and when a read
+    shows `UnitIsDead` (checked with `issecretvalue`; a secret value drops the
+    find); a corpse never keeps the glow.
+  - Settings (recommendation): none new. Nameplates follow the player's own game
+    settings (DQT never changes nameplate CVars); with enemy plates off, only
+    mouseover and target reads find mobs, and friendly NPCs (turn-ins) need
+    friendly plates on. The README says so. A glow switch only if players ask.
+  - `/dqt debug` lists the finds (token or GUID, name, ID), for diagnosis only.
+- Why: the client runs only the first 256 bytes of the button's text (measured,
+  see "The target button"), and every group needs its own fixed lines, so one
+  text holds about 3 names (2 to 4). 18 names need about 6 groups.
+- Groups, not macros: each group is an attribute on the one secure button,
+  `dqt-group1` to `dqt-groupN`, plus `dqt-groups` (N), set out of combat at each
+  rebuild. No character macros (slot limits). Built greedily: the most wanted names
+  fill group 1 until the next does not fit, then group 2, and so on, each group in
+  the live-first form with its own `/cleartarget`, marker line, opener, and
+  `/targetlasttarget [dead]` (question 4: in every group). Every group is built at
+  255 letters (`MACRO_LIMIT`), one under the button's 256, so group 1's text is
+  the "! Target (DQT)" macro's text exactly; the macro never cycles.
+- Fill each group (Dyre, 2026-11-29: "Make sure we fill each macro as full as we
+  can, not a fixed 3 mobs"): a group takes names in priority order until the next
+  one does not fit in 255 bytes, then the next group starts with that name. Never
+  a fixed count. The refinement (a later, shorter name moves up into an earlier
+  group's leftover space): not recommended, and with the pure priority list rule
+  (below) nothing may change the order a player sees. It never pushes a more
+  wanted name into a later group, but the moved name is then searched before more
+  wanted names of the next group, and with reset after a hit it is found first
+  when both are near: that bends "priority first". Measured on 18 real quest names (Teldrassil,
+  Elwynn, Darkshore; pack.lua in the session scratchpad): strict packing and the
+  refinement gave the same groups (5 groups of 4,4,4,4,2 with no opener; 6 of 3
+  with `/startattack`), so it buys nothing typical.
+- Shortest text (Dyre, 2026-11-29: "use the shortest possible commands for each
+  command we use; compress as much as possible"), never changing behavior:
+  - Commands. The aliases are the `SLASH_<KEY>n` globals; every alias of a key on
+    the secure list runs from the button (SlashCommands.lua 341-345
+    `CheckAddSecureSlashCommand` puts the key in `SecureCmdList`; CLEARTARGET 541,
+    TARGET_EXACT 489, TARGET 479, TARGET_LAST_TARGET 547, STARTATTACK 348, USE 378;
+    TARGET_MARKER 1451 is a plain slash command, as today). Ketho's GlobalStrings
+    (forever branch, all 11 locales, and classic_era enUS) give each key an
+    English pair in every locale (deDE `SLASH_CLEARTARGET2 = "/cleartarget"`,
+    frFR `SLASH_TARGET_EXACT1 = "/targetexact"`, ...). Shortest English forms:
+    `/cleartarget` 12, `/targetexact` 12, `/targetlasttarget` 17, `/startattack`
+    12, `/use` 4, `/tm` 3: what DQT already writes. No `/tex` alias exists in any
+    locale. Shorter local aliases exist only in some languages (ruRU `/ц` for
+    /target, esES `/mo` for /tm, deDE `/zm`), so none is used. `/tar` (4) is
+    `/target`, which matches similar names, not exact ones: a behavior change, so
+    not used for quest names.
+  - Marker line, sure (7 bytes): `/tm [harm,nodead] !8; [exists,nodead] !4`.
+    `SecureCmdOptionParse` takes the first clause that matches, so the second
+    clause runs only when the first failed; with `exists,nodead` the target then
+    cannot be harm, so `noharm` adds nothing. With one marker set to None, the
+    other clause keeps its full form (`[exists,noharm,nodead]` for the NPC alone).
+    47 to 40 bytes.
+  - Probe first (not in the design until the client accepts them): no spaces in
+    the marker line, `/tm [harm,nodead]!8;[exists,nodead]!4` (3 more bytes, 37).
+    Measured and dropped: no space between a condition and its argument
+    (`/targetexact [noexists][dead]Name` did not target, Dyre, 2026-11-29), so the
+    space stays in name lines and in `/use [harm,nodead] Name`.
+  - Kept, needed for behavior: `/cleartarget` (without it a first line that finds
+    nothing leaves the player's own live target, and the later lines then never
+    run); the first name line already has no condition; every later line needs
+    `[noexists][dead]` (16 bytes; no shorter spelling: `noexists`, `dead`,
+    `nodead`, `harm`, and `exists` have none), and a line holds one name, so
+    nothing can be shared between name lines; the space after each command (the
+    chat parser splits the command at the first space); `/targetlasttarget
+    [dead]`; `/startattack [harm,nodead]`; the `!` before each marker.
+  - Fixed lines per group: 86 bytes now, 79 with the sure saving, 76 if the probe
+    passes (no opener; 27 more with `/startattack`). Names per group with typical
+    names: 3 to 4 (4 for short names, 2 for 20-letter names with a long spell
+    opener); the savings add a fourth name in some groups, not in all.
+- The switch per press, in combat too: `SecureHandlerWrapScript(button, "OnClick",
+  header, pre, post)` with a header made from `SecureHandlerBaseTemplate`, as Dyre's
+  Threat and Combat Tools' "Next marker" (../DyresCombatTools/TankButtons.lua
+  `CreateNextButton`, `NEXT_MARKER_SNIPPET`, which sets `macrotext` in its
+  pre-snippet). Pinned source (Gethe/wow-ui-source 943764493e, read 2026-11-29):
+  SecureHandlers.lua `Wrapped_Click` (272-290) runs the pre-body, then
+  `securecall(SafeCallWrappedHandler, ...)`, the button's own OnClick, then the
+  post-body only when the pre-body returned a message (its second value).
+  SecureTemplates.lua `SECURE_ACTIONS.macro` (450-463) reads `macrotext` with
+  `SecureButton_GetModifiedAttribute` when the action runs, so a pre-snippet's
+  `self:SetAttribute("*macrotext1", ...)` takes effect for that same press.
+  RestrictedFrames.lua `HANDLE:SetAttribute` (522-535) allows string values and
+  names without a leading "_". `IsWrapEligible` (267-269): in combat the wrapper
+  runs only for a protected frame; the button is a SecureActionButton, so it is.
+  The pre-snippet acts only on the release of the left button (`not down and
+  button == "LeftButton"`): `useOnKeyDown` is false, so the action runs on the
+  release, and the right-click hit list texts stay as they are.
+- Question 1, the order. Two ways, compared:
+  - Dyre's fixed order: passes of growing length, 1,2, then 1,2,3, then 1..N, then
+    again (for N=4: 1,2,1,2,3,1,2,3,4; group 1 and 2 each 3 times in 9 presses,
+    group 4 once). Needs only counters (`dqt-pass`, `dqt-pos`) in the pre-snippet.
+    Its catch: it ignores what a press found. After a hit, the next press moves on
+    to a less wanted group although group 1's mobs are near, and reaching group N
+    takes up to N(N+1)/2 - 1 presses (20 for N=6).
+  - Reset after a hit: the post-snippet reads the result with `SecureCmdOptionParse`,
+    which the restricted environment has (RestrictedEnvironment.lua 82,
+    DIRECT_MACRO_CONDITIONAL_NAMES, with UnitExists and UnitIsDead). A press that
+    found a live unit sends the next press back to group 1; a miss advances to the
+    next group. So presses scan 1, 2, 3 ... until a mob is found, and the next
+    search starts at 1 again. The catch: after a press found only a corpse, the
+    go-back line brings back the player's old target; if that target was alive, the
+    post-snippet sees a live target and counts a hit, so the scan never leaves
+    group 1 while corpses of its names lie near. The guard: the pre-snippet reads,
+    before the action, whether the player already had a live target
+    (`[@target,exists,nodead]`) and passes it in its message; a live target after
+    the press counts as a hit only when there was none before. With a live target
+    before, the result cannot be told apart, so it counts as a miss and advances
+    (the common flow, kill then press on the corpse, is not affected).
+  - Recommendation: reset after a hit, with that guard, scanning 1, 2, ... N on
+    misses; it revisits group 1 most in practice (after every hit), which is what
+    Dyre asked for, and reaches group N in at most N presses. Dyre's fixed order is
+    the fallback if the probe shows the post-snippet cannot see the target the same
+    press found.
+- Question 2: a rebuild that changes the groups (out of combat; in combat it waits
+  for `PLAYER_REGEN_ENABLED`, as today) writes every group, sets `*macrotext1` to
+  group 1, and puts the counter back to group 1. The counter also goes back to 1
+  at `PLAYER_REGEN_ENABLED` (as "Next marker" does), so each fight starts at 1.
+- Question 3: one group only: no wrap work at all (the pre-snippet returns at once
+  when `dqt-groups` is 1), the same as today.
+- A pure priority list in the UI (Dyre, 2026-11-29: "Keep the UX a pure priority
+  list, do not try to predict which macro each mob is in or present it to the
+  user"): the Target Box, `/dqt list`, tooltips, and chat show the priority list
+  as today. No group numbers, no group labels, no cycle position anywhere a
+  player looks (design question 5 is dropped). `/dqt debug` alone shows the
+  groups (N, each group's names and letters), the counter, and the last result the
+  post-snippet saved (hit, miss, or unclear), for diagnosis; it is not part of the
+  player's view.
+- The one indicator (Dyre, 2026-11-29: "the one visual indicator we should give,
+  if the user selects the ! Macro, we should show what falls out of 256 (macro
+  1)"):
+  - "Button": no indicator; the button cycles through every name, and the box
+    lists them all as targets.
+  - "Macro": as 1.9.2 does, the names that do not fit in the macro (group 1, 255
+    bytes) show greyed in their own section, "Not targeted (no room)", and `/dqt
+    list` under the same title.
+  - "Both" (recommended, for Dyre to decide): the targets section lists every name
+    (the button reaches them all), and a greyed section titled "Not in the macro"
+    lists the names past group 1, the same names, again, so the player sees what
+    the macro misses without the button seeming to miss them. `/dqt list` says
+    "Not in the macro:" the same way. The section's tooltip: "The button still
+    looks for these; the macro holds only the first few." (Alternative: no
+    indicator with Both; rejected, because then a player who presses the macro
+    does not know what it misses, which is what Dyre asked to show.)
+  - The group cap (question 8) conflicts with "no indicator" for the button:
+    names past the last group are not searched. Recommended: keep the cap high
+    enough that this is rare, and show those names greyed under "Not targeted (no
+    room)" as today, since that is true for the player and shows no groups. For
+    Dyre to decide.
+- The probes are built (Dyre, 2026-11-29: "build the probes from your design, so
+  he can run them in game"; Macro.lua, after the button probe; TESTING.md 45 and
+  46); the feature is not. Built as below, with these choices: `/dqt cycle_probe
+  [n] [name]`, n 2 to 8 (default 4), the name typed or the target's; group 2 has
+  the name with a space, group 3 without (`[noexists][dead]Name`), group 4 the
+  spaceless marker line; each group's first line `/dqt probe_group k` prints the
+  group that ran, and a `PostClick` hook prints the group the snippet chose and
+  the target before and after. The wrap (`DQT.CYCLE_PRE_SNIPPET`,
+  `CYCLE_POST_SNIPPET`) is installed at the first probe and stays until /reload;
+  with `dqt-probe-count` 0 it does nothing. The scan probe's saved log is
+  `DyresQuestTargetingDB.scanProbeLog` (at most 300 reads, a character key of the
+  profile; repaired on load), chat at most 30 unit lines, then a summary at "off".
+  `CheckInteractDistance` and registering an event this client may lack
+  (`C_EventUtils.IsEventValid` when present, else `pcall`) are the probe
+  exception to the no-blanket-pcall rule: diagnostics that report their own
+  failure. All three probes share the button hold: rebuilds wait, and each probe's
+  "off" (out of combat) writes the targeting back.
+- Measured with the cycle probe (Dyre, Forever, 2026-11-29): on every press, out of
+  combat and in combat (presses 6 to 10 in a fight), "group k ran" and "chose group
+  k" named the same k: a pre-snippet's text swap takes effect on the same press,
+  also in combat (a). The counter wrapped 1, 2, 3, 4, 1 (b). (c) to (e) were not
+  tested: "%T" typed in chat is not expanded (only macros expand it), so groups 2
+  and 3 looked for the literal "%T". The probes now read the target's name for
+  "%t" (any case) or no name.
+- Second cycle probe run (Dyre, Forever, 2026-11-29, Wildthorn Stalker; presses 1
+  to 5 out of combat, 6 to 11 in combat): (a) and (b) again. (c) group 2 read
+  "after live" each time it ran (presses 2, 6, 10; 6 and 10 in combat): the
+  post-snippet sees the target that same press found, in and out of combat, so
+  reset after a hit can be built. (d) group 3, the name right after "]" with no
+  space, read "after none" every time (presses 3, 7, 11) with a live Wildthorn
+  Stalker near: the spaceless form does not target. The space stays; that saving
+  is dropped from the design. (e) not readable from this run: group 4
+  (`/dqt probe_group 4` and `/tm [harm,nodead]!8;[exists,nodead]!4`) marks the
+  current target and targets nothing itself, and group 3 before it starts with
+  `/cleartarget` and found nothing, so group 4 always ran with no target ("after
+  none"); a marker is not readable from AddOn code (`GetRaidTargetIndex` is
+  secret), so only a skull seen on the mob answers it. (f) measured (Dyre, Forever,
+  out of combat, a Wildthorn Stalker's corpse targeted): "press 10 chose group 2;
+  target before dead, after live". The pre-snippet's read sees a dead target
+  before the press, which the reset-after-hit guard needs. Group 2 is
+  `/cleartarget` and `/targetexact Wildthorn Stalker` (no live-first condition),
+  and it found a live one, not the corpse: in this case `/targetexact` picked a
+  live unit (the nearest, or the live one; not known which). Not known whether
+  that press came from the key or the mouse.
+- Scan probe run 1 (Dyre, Forever, open world, out of combat, enemy plates on,
+  nameplateMaxDistance 41): every line was a mouseover line, with the GUID and NPC
+  ID readable ("guid ok", an ID) and the name readable, also beyond 28 yd with no
+  plate. So mouseover reads work out of combat, at any range, without a plate. No
+  plate line appeared, though a mouseover line said "plate yes". Causes in the
+  probe: it logged each mob once across all kinds (a plate for a mob first read by
+  mouseover was dropped as seen), one 30-line cap was shared by every kind, and
+  plates shown before the probe started fired NAME_PLATE_UNIT_ADDED before it
+  listened. Fixed: each kind logs its own reads with its own 20-line cap, plates
+  already shown are read at the start ("plate at start", tokens nameplate1 to
+  40), the start line says how many events registered, and `/dqt scan_probe
+  status` gives the counts (plate adds and removes) without stopping. Run 1's
+  summary (old probe): plates added 24, removed 24, forbidden 0, mouseover 69,
+  target 14, died 2; 11 units, GUID readable 11, secret 0, names readable 11: the
+  plate events did fire; only their lines were dropped.
+- Scan probe run 2 (Dyre, Forever, open world, plates on, nameplateMaxDistance 41,
+  Wildthorn Stalker on the hit list): "events 6 of 6"; plate lines for Ashenvale
+  Bear, Wildthorn Stalker, and Shadethicket Moss Eater, both "within 28 yd" and
+  "beyond 28 yd"; in combat, "plate nameplate1, guid ok, id 3809, name Ashenvale
+  Bear, dead no, beyond 28 yd, plate yes, sought no, combat yes": GUID, NPC ID,
+  and name readable in combat too; "sought yes" for Wildthorn Stalker on plate,
+  target, and mouseover lines; a dead one read "dead yes". Summary: plates added
+  10, removed 10, forbidden 0, mouseover 3, target 5, died 1 (GUID secret 0);
+  reads 12: GUID readable 12, secret 0; names readable 12; sought 6. So in the
+  open world the scan's reads (plates, mouseover, target, deaths) work in and out
+  of combat, and found mob first and the glow can be built. Not tested: a dungeon
+  (forbidden plates, secrets), the targeting range (`scan_probe target`),
+  `cycle_probe updown`, and the spaceless marker line (e).
+- One keystroke, two clicks? (Dyre, 2026-11-29, the lead's question.) The binding
+  has `runOnUp` and the button takes "AnyUp" and "AnyDown", so the button's OnClick
+  may run on the key-down and the key-up. But `SecureActionButton_OnClick`
+  (pinned SecureTemplates.lua 802-826) runs the action on one half only: on the
+  release with `useOnKeyDown` false (DQT's setting), on the press with it true. So
+  today one keystroke runs one group, and a key-up `/cleartarget` cannot undo a
+  key-down find. A second action per keystroke exists only with the attribute
+  `pressAndHoldAction`: the press runs "type", the release runs "typerelease"
+  (787-790, 724), for a key only; a mouse click acts once, on the release
+  (`isSecureMousePress`, 808-811). Whether a CLICK binding counts as a key here
+  (`isKeyPress`) is decided in the client, not the source. `/dqt cycle_probe
+  updown` tests it: it sets `pressAndHoldAction` and `typerelease` "macro", the
+  key-down runs group k, and the key-up runs group k+1, or nothing when the
+  key-down found a live target it did not have before (the post-snippet's read,
+  `dqt-probe-downhit`); `GetMouseButtonClicked` (restricted environment) tells a
+  mouse click, whose down half runs nothing. Not part of the design unless the
+  probe shows it works and Dyre wants two groups per keystroke.
+- Question 7, probe first (before any build): `/dqt cycle_probe [name]`, out of
+  combat, sets 4 groups on the button with the same wrap snippets: group 1
+  `/dqt probe_group 1` and `/cleartarget`; group 2 `/dqt probe_group 2`,
+  `/cleartarget`, and `/targetexact <name>` (the typed name, else the current
+  target's name); group 3 `/dqt probe_group 3`; group 4 `/dqt probe_group 4` and the short marker line (d). The post-snippet saves what it
+  read (`[@target,exists,nodead] live; [@target,exists] dead; none`) and the
+  pre-snippet's "live before" in attributes, and a `PostClick` hook prints "DQT:
+  cycle probe: group 2 ran; before: none; after: live". Checks: (a) out of combat
+  and in combat, presses print groups 1, 2, 3, 4, 1 in turn, so the pre-snippet's text
+  swap works for that same press; (b) near a live <name>, group 2's "after" says
+  live, so the post-snippet sees the target the same press found; (c) after
+  killing it, with the corpse targeted, the press says "before: dead". `/dqt
+  cycle_probe off` (or /reload) removes the probe's texts (the wrap stays, and does
+  nothing while `dqt-groups` is unset). If (a) fails, cycling cannot be built this
+  way; if only (b) fails, Dyre's fixed order is used. (d) Short forms: group 2's
+  line is `/targetexact [noexists][dead]<name>` with no space, after a
+  `/cleartarget`, so "after: live" also proves the client reads a name right after
+  `]`; a fourth group `/tm [harm,nodead]!8;[exists,nodead]!4` on a live mob (out
+  of a raid) shows whether the spaceless marker line marks (skull on a mob,
+  triangle on an NPC).
+- Scan probe (before any scan code): `/dqt scan_probe` (on/off, out of combat to
+  start, not in the usage) registers NAME_PLATE_UNIT_ADDED/REMOVED,
+  FORBIDDEN_NAME_PLATE_UNIT_ADDED, UPDATE_MOUSEOVER_UNIT, PLAYER_TARGET_CHANGED,
+  and UNIT_DIED and prints one line per new unit (not per event repeat): "DQT:
+  scan probe: plate add nameplate3, guid ok, id 2033, name Elder Nightsaber, dead
+  no, sought yes, combat no", with "secret" or "none" in place of a value. Its
+  answers decide the build: (e) in the open world, out of combat and in combat,
+  are plate GUIDs, NPC IDs, and names readable; (f) do plate add and remove fire
+  as mobs come in and out of range, and does UNIT_DIED arrive with a readable
+  GUID; (g) with enemy plates off, do mouseover and target reads still give IDs;
+  (h) in a dungeon, which events arrive (FORBIDDEN_ only?) and what is secret;
+  (i) friendly NPC plates (turn-ins) with friendly plates on; (j) the distance a
+  plate first appears: each line also gives `CheckInteractDistance` tiers (28 yd
+  follow, 10 yd trade/duel; the call may be refused or secret in combat, and the
+  line then says so) and, for a plate, whether it is beyond 28 yd, with
+  `nameplateMaxDistance`'s value from `GetCVar`; (k) range of the targeting: with
+  a far sought mob in sight but no plate, `/dqt scan_probe target <name>` runs
+  nothing secure itself but tells the player to press the button and logs, at
+  PLAYER_TARGET_CHANGED, whether the far mob became the target (and its tier). If
+  plates give nothing readable in the open world, the scan is not built; cycling
+  works without it.
+- Question 8, limits: attribute values have no documented size limit; each group
+  is at most 255 letters. The number of groups is capped (proposed 6, about 18
+  names; Dyre to decide), so a long hit list plus droppers does not make group N
+  unreachable. Names past the cap show under "Not targeted (no room)".
+- "Target with": "Macro" alone holds group 1 only (the indicator above); "Both":
+  the button cycles, the macro is group 1.
 
 ### Commands
 

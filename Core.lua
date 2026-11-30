@@ -147,8 +147,9 @@ local REQUIRED_NAMESPACE = {"ParseCommand", "HandleCommand", "FocusedQuest", "Ga
     "SyncFocus", "TargetOrderKey",
     "PointTomTom",
     "ReportQuestDebug", "BuildMacro",
-    "RemoveOldMacros", "WriteMacro", "FlushTargets", "CreateTargetButton", "WriteTargetButton", "PlaceTargetButton",
-    "UpdateTargetButton", "FlushTargetButton", "ReportTargetButtonDebug", "ButtonProbe", "ProbeFill", "ProbeHit", "CreateBox", "UpdateBox", "InitializeOptions", "OpenSettings"}
+    "RemoveOldMacros", "WriteMacro", "FlushTargets", "PackGroups", "WriteTargetGroups", "SeenFirst", "CreateTargetButton", "WriteTargetButton", "PlaceTargetButton",
+    "UpdateTargetButton", "FlushTargetButton", "ReportTargetButtonDebug", "ButtonProbe", "ProbeFill", "ProbeHit", "CycleProbe",
+    "ProbeGroup", "ScanProbe", "CreateBox", "UpdateBox", "InitializeOptions", "OpenSettings"}
 -- Client APIs DQT needs; checked, never the client version. An entry
 -- with several APIs needs any one of them (Classic Era and Anniversary have
 -- the older quest log functions instead of C_QuestLog's).
@@ -416,6 +417,10 @@ function DQT.SanitizeDB(db)
     if db.buttonPlaced ~= true then
         db.buttonPlaced = nil
     end
+    -- /dqt scan_probe's saved log (Macro.lua), a diagnostic: kept as it is when a table.
+    if type(db.scanProbeLog) ~= "table" then
+        db.scanProbeLog = nil
+    end
     -- At login: the quest's part open, the hit list folded (author). A 1.1.0
     -- test build's one "Start folded" becomes the quest's.
     if type(db.startQuestFolded) ~= "boolean" then
@@ -546,15 +551,32 @@ function DQT.Refresh()
     for _, entry in ipairs(DQT.db.added) do
         targets[#targets + 1] = {name = entry.name, exact = entry.exact, source = "added"}
     end
-    -- Most wanted first, so a live unit wins over a corpse. With only "Macro",
-    -- the box, /dqt list, and the button's key all hold what fits in the macro.
+    -- The priority list in groups (Macro.lua PackGroups): the box and /dqt list show
+    -- it. With only "Macro", one group, what fits in the macro (the button's key
+    -- presses that). The button's own groups put the seen mobs first (found mob
+    -- first); the macro is group 1 of the plain priority list.
     local macroOnly = not DQT.UsesButton()
-    local built = DQT.BuildMacro(targets, DQT.db, macroOnly and DQT.MACRO_LIMIT or nil)
-    built.quest = quest
+    local limit = macroOnly and DQT.MACRO_LIMIT or DQT.GroupLimit()
+    local maxGroups = macroOnly and 1 or DQT.MAX_GROUPS
+    local packed = DQT.PackGroups(targets, DQT.db, limit, maxGroups)
+    local built = {body = packed.groups[1].body, kept = packed.kept, dropped = packed.dropped,
+        groups = packed.groups, quest = quest}
+    DQT.allTargets = targets
     DQT.current = built
-    DQT.WriteTargetButton(built.body)
+    local ordered, seen = DQT.SeenFirst(targets)
+    local buttonGroups = packed.groups
+    if not macroOnly and next(seen) ~= nil then
+        buttonGroups = DQT.PackGroups(ordered, DQT.db, limit, maxGroups).groups
+    end
+    DQT.WriteTargetGroups(buttonGroups)
     if DQT.UsesMacro() then
-        DQT.WriteMacro(macroOnly and built.body or DQT.BuildMacro(targets, DQT.db, DQT.MACRO_LIMIT).body)
+        local macro = macroOnly and built or DQT.BuildMacro(targets, DQT.db, DQT.MACRO_LIMIT)
+        DQT.WriteMacro(macro.body)
+        if not macroOnly then
+            -- "Both": the button reaches every name, the macro only group 1 (Dyre: "if
+            -- the user selects the ! Macro, we should show what falls out").
+            built.notInMacro = macro.dropped
+        end
     else
         DQT.WriteMacro(nil)
     end
@@ -857,7 +879,7 @@ BINDING_NAME_DQT_RESYNC = "Re-sync with your active guide"
 -- spell from this character's spellbook), the target order of its quests, and
 -- whether its old macro was deleted (DQT.RemoveOldMacros).
 local PROFILE_CHARACTER_KEYS = {"added", "opener", "targetOrder", "oldMacroRemoved", "removeAccountMacro",
-    "buttonPlaced"}
+    "buttonPlaced", "scanProbeLog"}
 DQT.PROFILE_CHARACTER_KEYS = PROFILE_CHARACTER_KEYS
 local profileJoined = false
 

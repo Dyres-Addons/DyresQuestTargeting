@@ -3,6 +3,14 @@
 Player-facing changes for each Dyre's Quest Targeting release, newest first. The
 release builder puts the matching section at the top of each release's notes.
 
+## 1.10.0
+
+### Features
+
+- The target button lights up when a mob you want is close (its nameplate shows, or your mouse is over it), and out of combat the next press goes for that one first. The Target Box still shows your list in your order. Even with "Target button opacity" turned all the way down, a lit-up button shows at 80%. Turn on enemy nameplates (V) to get the most out of it.
+- The target button reaches your whole list again. The game only runs a few names per press, so each press now tries the next set of names, and it starts over at your most wanted after it finds one. Keep pressing and it works through everyone you're after.
+- With "Target with" set to "Both", the Target Box shows the names the macro misses under "Not in the macro". The button still looks for them.
+
 ## 1.9.2
 
 ### Features

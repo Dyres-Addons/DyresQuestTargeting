@@ -122,6 +122,100 @@ With `/dqt debug` for details:
     marker switch reads "Mark targets"; the headings read "Integrations" and
     "Target Box"; no tooltip says "Experimental"; "Key Bindings" is last. No on/off switch: with
     `/dqt off`, `/reload` says "/dqt on turns it back on".
+47. Cycling and found mob first (release check). Focus a quest with several mob
+    names and add a few more with `/dqt add_exact` until `/dqt debug` shows
+    "groups=3" or more. (a) Far from every listed mob (no plate), press the target
+    button's key several times: `/dqt debug` between presses shows "next=" going
+    1, 2, 3, ... and back to 1; no error. (b) Near a mob of a later group with no
+    target: keep pressing until it is targeted and marked; the next `/dqt debug`
+    shows "next=1". (c) Turn enemy nameplates on (V) and walk toward a listed mob:
+    the button glows when its plate shows, and the very next press (out of combat)
+    targets and marks that mob, though it is not the most wanted; the Target Box
+    order does not change. (d) Walk away until its plate goes: the glow goes off.
+    Hover over a listed mob with plates off: it glows; 30 seconds later, with the
+    mouse away, it stops. (e) In a fight, a listed mob's plate shows: the button
+    glows at once (Dyre: "Glow whenever near"), though a press may run another set
+    first; after the fight its set is first again ("next=1"). (f) Kill a glowing mob: the
+    glow goes off. Set "Target button opacity" to 0%: the button cannot be seen
+    until a listed mob is near; then it shows, glowing, at 80% (in combat too), and
+    it goes back to unseen when the glow ends (80% again with the mouse over it,
+    100% while unlocked). (g) "Target with" "Both": the macro has the first set, and the
+    box shows "Not in the macro" greyed; "Macro": one set, the rest under "Not
+    targeted (no room)", no glow (the button is hidden). (h) In a dungeon:
+    pressing works through the sets; no glow is expected. (i) The probes still work
+    and, while one runs, the button does not cycle (`/dqt debug` "groups=").
+45. Cycling probe (`/dqt cycle_probe`; Dyre, 2026-11-29). Out of combat, near a
+    live quest mob (here Mangy Wolf), with the target button on screen: type
+    `/dqt cycle_probe 4 Mangy Wolf` (chat: "4 groups set, group 2 and 3 target
+    Mangy Wolf"). Press the target button (click, or its key) five times, then get
+    into a fight and press four more times. Each press prints two lines: "cycle
+    probe: group k ran." and "press P chose group k; target before ..., after
+    ...". Report: (a) whether "ran" and "chose" name the same group on every
+    press, out of combat and in combat (same group: the swap works on the same
+    press; "ran" one behind: it takes effect a press late; no lines in combat: it
+    does not work in combat); (b) whether the groups go 1, 2, 3, 4, 1 (the counter
+    wraps); (c) group 2's "after": "live" with Mangy Wolf targeted means the
+    post-snippet sees the target that press found; "none" with Mangy Wolf targeted
+    means it does not; (d) group 3: Mangy Wolf targeted (the name right after "]"
+    works) or not; (e) group 4: a skull on the mob (or a triangle on an NPC) with
+    the spaceless marker line, or no marker; (f) kill the mob, keep the corpse
+    targeted, and press until group 1: "before dead". Then `/dqt cycle_probe off`
+    (out of combat): the button targets as before. (g) Two groups per keystroke:
+    `/dqt cycle_probe updown 4 Mangy Wolf`, then press the button's KEY (not the
+    mouse) a few times, far from and then near a Mangy Wolf. Each keystroke
+    should print a "(down, ...)" line and an "(up, ...)" line. Report: whether the
+    down lines appear at all (none: the client does not act on the key-down even
+    with press-and-hold, so it cannot work); whether, when the down group found the
+    wolf, the up line says "skipped (the key-down found a mob)" and the wolf stays
+    targeted; and that a mouse click prints only an "(up, mouse LeftButton)" line.
+    `/dqt cycle_probe off` restores the button. Measured on Forever (Dyre,
+    2026-11-29): (a) the same group on every press, out of combat and in combat;
+    (b) the counter wraps 1, 2, 3, 4, 1. Second run (Wildthorn Stalker, presses
+    1-5 out of combat, 6-11 in combat): (a) and (b) again; (c) group 2 "after
+    live" each time (2, 6, 10), in and out of combat; (d) group 3 "after none"
+    each time with the mob near: the spaceless name line does not target, keep
+    the space. (e) needs a target when group 4 runs: press until chat says "group
+    3 ran", then click the mob to target it yourself, then press once more (group
+    4) and look at the mob: a skull means the spaceless marker line works; no skull
+    (out of a raid) means it does not. Chat cannot show a marker. (f) measured
+    (out of combat, the corpse targeted): "press 10 chose group 2; target before
+    dead, after live": the read before the press sees the corpse, and group 2's
+    `/targetexact` found a live one. Not known whether that press was the key or
+    the mouse: press the key a few times to check the key path.
+    A name typed in chat as "%t" is not expanded by the game, so the probe reads
+    the target itself.
+46. Scan probe (`/dqt scan_probe`; Dyre, 2026-11-29). Turn enemy nameplates on
+    (V), out of combat in the open world. `/dqt scan_probe` (chat gives
+    nameplateMaxDistance). Walk toward quest mobs, hover over a few, then fight
+    one. Each new unit gives one line: "plate|mouseover|target <unit>, guid
+    ok|secret|none, id N, name ..., dead yes|no, within 10 yd|within 28 yd|beyond
+    28 yd|tier refused|tier secret, plate yes|no, sought yes|no, combat yes|no"
+    (at most 20 lines per kind; "plate at start" for plates already shown).
+    `/dqt scan_probe status` gives the counts so far; `/dqt scan_probe off` gives
+    a summary. Run 1 (Dyre, 2026-11-29, out of combat, plates on, distance 41):
+    mouseover reads gave a readable GUID, NPC ID, and name, also beyond 28 yd with
+    no plate; no plate lines, which was a probe fault (fixed: a plate for a mob
+    first read by mouseover was dropped, and mouseover lines used up the shared
+    cap; its summary: plates added 24, removed 24, mouseover 69, target 14, died
+    2; 11 units, all GUIDs and names readable). Run 2 (Dyre, 2026-11-29, plates
+    on, distance 41, Wildthorn Stalker on the hit list): events 6 of 6; plate lines
+    within and beyond 28 yd; GUID, ID, and name readable in combat ("combat yes");
+    "sought yes" on plate, target, and mouseover lines; "dead yes" on a dead one;
+    summary: plates added 10, removed 10, forbidden 0, mouseover 3, target 5, died
+    1 (GUID secret 0); reads 12, GUID readable 12, names readable 12, sought 6.
+    Still to run: a dungeon, `scan_probe target`, and `cycle_probe updown`. Report: (e) the
+    summary line, and whether GUIDs, IDs, and names say "ok" or "secret", out of
+    combat and in combat; (f) whether plates come and go with distance (added
+    and removed counts) and the farthest tier at which a plate line appeared;
+    (g) with nameplates off (V again), whether mouseover lines still give an ID;
+    (h) in a dungeon: the summary (forbidden count; what is secret); (i) with
+    friendly nameplates on, a turn-in NPC's line. Range of the targeting: `/dqt
+    scan_probe target <name>` (out of combat) sets the button to target only that
+    name; stand far from such a mob, with no plate showing, and press: chat says
+    "<name> became the target, beyond 28 yd, plate no", or nothing if it was too
+    far. Then `/dqt scan_probe off`. Full detail is in
+    `DyresQuestTargetingDB.scanProbeLog` in the WTF folder's saved variables
+    after a `/reload` or logout.
 44. Button text limit (`/dqt button_probe`): out of combat, with the target
     button on screen, type `/dqt button_probe` (1023 letters). Chat says "asked
     1023, set 1023, read back 1023" (a smaller read-back number means the client

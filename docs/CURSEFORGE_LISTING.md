@@ -57,6 +57,9 @@ In classic, for the umpteenth time running through the leveling process, I relie
 
 **Dyre's Quest Targeting** shows the quest you're focused on and keeps a target button up to date with what that quest still needs. Press the button, or its key, and it targets the mob or NPC and marks it. You can add your own targets to a "hit list" too. It works best with QuestieDB (I still think Questie's user experience is better than the built in Quest Journal, for now). I also wanted something similar to RestedXP's targeting macro when I used Zygor, which lacked that one-button-targeting feature. So, I made it work with Zygor, Questie, and RestedXP - while solving the problems I saw in each. For example, RestedXP's little blue arrow lacks. So we also work with TomTom and the in-game waypoint marker for the optimal quest navigation experience, too.
 
+### It lights up when your mob is close
+DQT watches the nameplates around you and whatever your mouse is over. When a mob you're after shows up, the target button glows, and out of combat your next press goes for that mob first and marks it. It works with the mobs your quest needs and the names on your hit list. The glow shows in combat too, and if you've turned the button's opacity way down, it still shows at 80% while it glows, so you won't miss it. Turn on enemy nameplates (V) to get the most out of it.
+
 ### What it targets
 - **Your focused quest's mobs.** The button looks for the mobs the quest still needs. When you finish an objective, DQT takes its mobs out and says so in chat, and you can turn off "Say targeting changes in chat" if you'd rather not see those lines.
 - **Droppers and turn-ins.** With QuestieDB, which the CurseForge app installs with DQT, the button also looks for the mobs that drop the quest's items and the NPC you turn the quest in to. With Questie too, DQT keeps the droppers with the best drop rates.
@@ -66,7 +69,8 @@ In classic, for the umpteenth time running through the leveling process, I relie
 
 ### The target button
 - **Press it your way.** Click it, or bind a key under "Key Bindings" on DQT's settings page. A controller presses it through that key, so you don't need an action bar slot.
-- **The names that matter most.** The game runs only so much of a button's text, so it holds about 3 names, the same as a macro. Your most wanted names go first, and the rest show greyed in the Target Box under "Not targeted (no room)".
+- **Your whole list, a few at a time.** The game only runs a few names per press, so each press tries the next set of names, in your order. After it finds one, it starts over at your most wanted.
+- **It lights up when a mob you want is close.** When a mob on your list has a nameplate showing, or your mouse is over it, the button glows, and the next press goes for that one first.
 - **Live mobs first.** It goes for a live mob over a corpse, so a corpse of the mob you want most doesn't hide a live one further down the list.
 - **Hit list clicks.** Right-click it to add your target to the hit list, and Shift-right-click to remove it. Both work in combat.
 - Move it with `/dqt unlock`, and set its size and opacity at the top of the settings page. Even at 0%, it shows when your mouse is over it, so you never click it blind.
@@ -78,7 +82,7 @@ In classic, for the umpteenth time running through the leveling process, I relie
 - The game doesn't let AddOns change the button in combat, so DQT updates it when combat ends.
 
 ### Prefer a macro?
-A player asked for the macro back, so it's an option again. Pick "Macro" or "Both" under "Target with" at the top of the settings, and DQT keeps a "! Target (DQT)" macro for you to put on an action bar. The macro and the button each hold about 3 targets. With only the macro, DQT hides the button, and the Target Box shows what fits in the macro. Switch back to the button and DQT deletes its macro. Your other macros stay.
+A player asked for the macro back, so it's an option again. Pick "Macro" or "Both" under "Target with" at the top of the settings, and DQT keeps a "! Target (DQT)" macro for you to put on an action bar. The macro holds about 3 targets, the button's first set, without the glow or the sets after it. With "Both", the Target Box shows what the macro misses under "Not in the macro". With only the macro, DQT hides the button, and the Target Box shows what fits in the macro. Switch back to the button and DQT deletes its macro. Your other macros stay.
 
 ### The Target Box
 The box shows your focused quest, what the button looks for with drop rates, the names it has no room for, and your hit list. The plus adds your target, and a Shift-click adds the exact name. With no target, the plus lets you type a name. Each name has a red X to remove it, and you can drag names up or down to change their order. All of this works in combat too.

@@ -126,9 +126,22 @@ combat (the button then updates after combat).
 
 The target button is how DQT targets: it clears your target, looks for each
 name, and marks what it finds. The game runs only the first 256 letters of its
-text, so it holds about 3 names (2 to 4), as many as a macro. DQT keeps the
-marking, the "On a mob, also" line, and the go-back line inside that, and
-leaves out the least wanted names instead.
+text, so one press looks for about 3 names (2 to 4). So DQT splits your list
+into sets, in your order, each with the marking, the "On a mob, also" line, and
+the go-back line: the first set holds your most wanted names. Each press tries
+the next set; after a press finds a mob you did not have targeted, the next
+press starts over at the first set. Keep pressing and it works through the
+whole list. Each fight starts again at the first set.
+
+**It lights up when a mob you want is close.** When a mob on your list has a
+nameplate showing, or your mouse is over it, the button glows, and (out of
+combat) the next press goes for that mob first, then the rest of your list. In
+combat it still glows, but the button cannot change then, so a press may try
+other names first; after the fight, that mob comes first again. Nameplates follow your own game settings: with enemy nameplates off
+(V), only your mouse finds mobs. Turn-in NPCs need friendly nameplates on. In
+dungeons the game hides nameplate data from AddOns, so there the button only
+works through the sets. The Target Box and `/dqt list` always show your list in
+your order.
 
 It picks a live mob over a corpse. It looks for your
 most wanted name first, and each name after it only while you have no target
@@ -156,15 +169,17 @@ picks the nearest one.
 - Without Dyre's Toolkit, the button stays hidden, but its key still presses
   it.
 
-Names that do not fit on the button show in the Target Box, greyed, under
-**Not targeted (no room)**. `/dqt list` uses the same title.
+With a very long list, names past the tenth set show in the Target Box, greyed,
+under **Not targeted (no room)**. `/dqt list` uses the same title.
 
 **Target with: the button, a macro, or both.** The first setting on the page
 picks how DQT targets. **Button** is the default. **Macro** keeps a character
 macro, "! Target (DQT)", that you put on an action bar from the Macros window
-(`/macro`); **Both** keeps the button and the macro. A macro holds 255 letters
-and the button runs 256, so each fits about 3 names (2 to 4, with real quest
-names and the default markers). The macro looks for the same names in the same order, most wanted first, live mobs
+(`/macro`); **Both** keeps the button and the macro. A macro holds 255 letters,
+so it fits about 3 names (2 to 4, with real quest names and the default
+markers): the button's first set, without the sets after it or the glow. With
+**Both**, the Target Box shows what the macro misses under **Not in the
+macro**. The macro looks for the same names in the same order, most wanted first, live mobs
 first. With only the macro, the button hides, its size, opacity, and key rows
 grey out, and the Target Box and `/dqt list` show what fits in the macro. The
 other key bindings keep working. Switching back to the button deletes the

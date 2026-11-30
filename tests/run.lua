@@ -769,6 +769,9 @@ local function fixture(options)
     if options.buttonLimit then
         namespace.BUTTON_LIMIT = options.buttonLimit
     end
+    if options.maxGroups then
+        namespace.MAX_GROUPS = options.maxGroups
+    end
     -- Most tests look at an open hit list; options.realDefaults keeps DQT's own
     -- default (the hit list starts folded).
     local saved = options.saved
@@ -1659,14 +1662,25 @@ test("target button: a named secure button holds the targeting lines", function(
     equal(text:sub(-24), "/targetlasttarget [dead]", "the go-back line last, so it runs")
     contains(text, "\n/tm [harm,nodead] !8; [exists,noharm,nodead] !4\n", "the marker line runs")
     contains(text, "\n/startattack [harm,nodead]\n", "the opener runs")
-    -- The newest is the most wanted: first, with no condition; the least wanted are left out.
+    -- The newest is the most wanted: first, with no condition. Group 1 holds the most
+    -- wanted; the rest fill the next groups, each with every fixed line.
     contains(text, "/cleartarget\n/targetexact " .. names[#names] .. "\n")
     contains(text, "/targetexact [noexists][dead] " .. names[#names - 1] .. "\n")
-    lacks(text, names[1], "the least wanted name is left out")
-    local kept, dropped = #state.dqt.current.kept, #state.dqt.current.dropped
-    equal(kept + dropped, #names)
-    equal(kept >= 2 and kept <= 4, true, "kept " .. kept)
-    equal(state.dqt.current.dropped[1].name, names[#names - kept], "left out least wanted first")
+    lacks(text, names[1], "the least wanted name is in a later group")
+    equal(#state.dqt.current.kept, #names, "every name is in a group")
+    equal(#state.dqt.current.dropped, 0)
+    local count = button:GetAttribute("dqt-groups")
+    equal(count >= 3, true, "groups " .. count)
+    local all = {}
+    for index = 1, count do
+        local body = button:GetAttribute("dqt-group" .. index)
+        equal(#body <= 255, true, "group " .. index .. " within 255")
+        equal(body:sub(-24), "/targetlasttarget [dead]", "every group ends with the go-back line")
+        contains(body, "\n/tm [harm,nodead] !8; [exists,noharm,nodead] !4\n", "and has the marker line")
+        all[#all + 1] = body
+    end
+    contains(all[#all], names[1] .. "\n", "the least wanted is in the last group")
+    equal(button:GetAttribute("dqt-group1"), text)
 end)
 
 test("target button: in combat its text and its showing wait for the end of combat", function()
@@ -2002,7 +2016,7 @@ test("names with ; or too long to fit are refused", function()
     state.slash("add_exact " .. longest)
     contains(state.macro(), longest, "the longest allowed name fits with every line on")
     contains(state.macro(), "/use [harm,nodead] " .. string.rep("z", state.dqt.MAX_OPENER_LENGTH))
-    equal(#state.buttonText(), state.dqt.BUTTON_LIMIT, "the limit follows the opener's prefix exactly")
+    equal(#state.buttonText(), state.dqt.MACRO_LIMIT, "the limit follows the opener's prefix exactly")
 end)
 
 test("/dqt remove and /dqt reset take names off the hit list only", function()
@@ -3205,11 +3219,14 @@ end)
 test("order: a name left out of the macro can be dragged up into the targets", function()
     local db = {quests = ORDER_DB.quests, npcs = ORDER_DB.npcs, items = ORDER_DB.items}
     local added = {}
-    for index = 1, 20 do
+    -- Strict order: the hit list (most wanted) fills group 1 first, with room left
+    -- for a few of the quest's targets.
+    for index = 1, 14 do
         added[#added + 1] = {name = string.format("Very Long Hit List Name For Number %02d", index)}
     end
     -- A limit where the hit list leaves room for some of the quest's targets.
-    local state = fixture({db = db, focus = 301, quests = CURSED_CREW, buttonLimit = 1023, saved = {added = added,
+    local state = fixture({db = db, focus = 301, quests = CURSED_CREW, buttonLimit = 1023, maxGroups = 1,
+        saved = {added = added,
         box = {height = 600}, startHitListFolded = true}})
     local left = state.dqt.current.dropped
     equal(#left > 0, true, "the button is full")
@@ -4744,7 +4761,8 @@ test("target with: Macro writes the macro, hides the button, and lists only what
     local state = fixture({quests = CONDOR_QUEST, focus = 101})
     addAll(state, TYPICAL_NAMES)
     local button = state.env.DyresQuestTargetingButton
-    equal(#state.dqt.current.kept, 3, "the button (256) holds 3 of them")
+    equal(#state.dqt.current.kept, 10, "the button's groups hold all 10")
+    equal(#state.dqt.current.dropped, 0)
     state.clear()
     state.settings.DQT_TARGET_WITH:SetValue("macro")
     equal(#state.character, 1)
@@ -4788,10 +4806,11 @@ test("target with: Both keeps the button and writes the macro, each with about t
     addAll(state, TYPICAL_NAMES)
     state.settings.DQT_TARGET_WITH:SetValue("both")
     equal(state.env.DyresQuestTargetingButton.shown, true)
-    equal(#state.dqt.current.kept, 3, "the box and the list show the button's")
-    local _, buttonLines = state.buttonText():gsub("\n/target", "")
-    local _, macroLines = state.character[1].body:gsub("\n/target", "")
-    equal(macroLines <= buttonLines and macroLines >= buttonLines - 1, true, "about the same")
+    equal(#state.dqt.current.kept, 10, "the box and the list show the button's: all of them")
+    equal(state.character[1].body, state.buttonText(), "the macro is group 1")
+    local lines = table.concat(boxLines(state), "\n")
+    contains(lines, "Not in the macro (7)", "what the macro misses, which the button still reaches")
+    lacks(lines, state.dqt.LEFT_OUT_TITLE)
     equal(#state.character[1].body <= 255, true)
     equal(#state.buttonText() <= 256, true)
     contains(state.character[1].body, "/targetexact Encrusted Tide Crawler", "the most wanted name first")
@@ -4972,8 +4991,9 @@ test("button probe: default 1023, read back, refusals, and combat", function()
     state.combat = true
     state.clear()
     state.slash("button_probe 1500")
-    equal(state.last(), "DQT: The button probe runs out of combat only. Nothing changed.")
+    equal(state.last(), "DQT: The button probe starts out of combat only. Nothing changed.")
     state.slash("button_probe off")
+    equal(state.last(), "DQT: The button probe ends out of combat. Nothing changed.")
     equal(#state.buttonText(), 2048, "off waits for the end of combat too")
     state.combat = false
     state.slash("button_probe off")
@@ -5012,6 +5032,621 @@ test("button probe: shows the button with Macro only, and hides it again at off"
     local bare = fixture({noToolkit = true})
     bare.slash("button_probe")
     equal(bare.last(), "DQT: The button probe needs the target button, which needs Dyre's Toolkit.")
+end)
+
+-- /dqt cycle_probe and /dqt scan_probe (Dyre, 2026-11-29: "build the probes from your
+-- design"). The secure wrap is simulated as SecureHandlers.lua's Wrapped_Click runs
+-- it: the pre-snippet, then the button's action (the macro text, run here line by
+-- line), then the post-snippet when the pre-snippet returned a message, then PostClick.
+local function withWrap(state)
+    state.env.SecureHandlerWrapScript = function(frame, script, header, pre, post)
+        equal(script, "OnClick")
+        equal(header.template, "SecureHandlerBaseTemplate")
+        state.wrap = {frame = frame, pre = pre, post = post}
+    end
+end
+
+local function readTarget(state)
+    return function(text)
+        equal(text, "[@target,exists,nodead] live; [@target,exists] dead; none")
+        if not state.target then return "none" end
+        return state.targetDead and "dead" or "live"
+    end
+end
+
+local function runMacroText(state, text)
+    for line in (text .. "\n"):gmatch("(.-)\n") do
+        if line:find("^/dqt ") then
+            state.slash(line:sub(6))
+        elseif line == "/cleartarget" then
+            state.target, state.targetDead = nil, nil
+        elseif line:find("^/targetexact ") then
+            local rest = line:sub(14)
+            local live = state.target and not state.targetDead
+            local conditional = rest:find("^%[noexists%]%[dead%]")
+            local name = rest:gsub("^%[noexists%]%[dead%] ?", "")
+            if not (conditional and live) and state.near and state.near[name] then
+                state.target, state.targetDead = name, nil
+                state.emit("PLAYER_TARGET_CHANGED")
+            end
+        end
+    end
+end
+
+local function pressWrapped(state, mouse, down)
+    mouse = mouse or "LeftButton"
+    local button = state.env.DyresQuestTargetingButton
+    local handle = {}
+    function handle:GetAttribute(key) return button:GetAttribute(key) end
+    -- Restricted code may change its own protected button in combat (RestrictedFrames.lua
+    -- HANDLE:SetAttribute), so this skips the mock's insecure-code guard.
+    function handle:SetAttribute(key, value)
+        button.attributes = button.attributes or {}
+        button.attributes[key] = value
+    end
+    local function run(snippet, signature, ...)
+        local chunk = assert(loadstring("local " .. signature .. " = ...\n" .. snippet))
+        setfenv(chunk, {SecureCmdOptionParse = readTarget(state),
+            GetMouseButtonClicked = function() return state.mouseClick end})
+        return chunk(handle, ...)
+    end
+    local newButton, message = run(state.wrap.pre, "self, button, down", mouse, down)
+    equal(newButton, nil, "the pre-snippet never changes the mouse button")
+    -- As SecureActionButton_OnClick: the action on the release; with pressAndHoldAction,
+    -- a key also acts on the press ("type") and its release runs "typerelease".
+    local holds = button:GetAttribute("pressAndHoldAction") and not state.mouseClick
+    if mouse == "LeftButton" and (not down or holds) then
+        runMacroText(state, button:GetAttribute("*macrotext1"))
+    end
+    if message ~= nil then
+        run(state.wrap.post, "self, message, button, down", message, mouse, down)
+    end
+    if button.scripts.PostClick then
+        button.scripts.PostClick(button, mouse, down)
+    end
+end
+
+test("cycle probe: each press runs the next group, in combat too, and wraps", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101})
+    withWrap(state)
+    local before = state.buttonText()
+    state.slash("cycle_probe 4 Mangy Wolf")
+    contains(state.last(), "cycle probe: 4 groups set, group 2 and 3 target Mangy Wolf.")
+    local groups = state.dqt.CycleGroupTexts(4, "Mangy Wolf")
+    equal(groups[1], "/dqt probe_group 1")
+    equal(groups[2], "/dqt probe_group 2\n/cleartarget\n/targetexact Mangy Wolf")
+    equal(groups[3], "/dqt probe_group 3\n/cleartarget\n/targetexact [noexists][dead]Mangy Wolf", "no space")
+    equal(groups[4], "/dqt probe_group 4\n/tm [harm,nodead]!8;[exists,nodead]!4", "the spaceless marker line")
+    state.near = {["Mangy Wolf"] = true}
+    state.clear()
+    pressWrapped(state)
+    equal(state.messages[1], "DQT: cycle probe: group 1 ran.", "the swap takes effect on the same press")
+    equal(state.messages[2], "DQT: cycle probe: press 1 chose group 1; target before none, after none.")
+    state.clear()
+    pressWrapped(state)
+    equal(state.messages[1], "DQT: cycle probe: group 2 ran.")
+    equal(state.messages[2], "DQT: cycle probe: press 2 chose group 2; target before none, after live.",
+        "the post-snippet sees the target this press found")
+    state.targetDead = true
+    state.combat = true
+    state.clear()
+    pressWrapped(state)
+    equal(state.messages[1], "DQT: cycle probe: group 3 ran.")
+    equal(state.messages[2], "DQT: cycle probe: press 3 chose group 3; target before dead, after live, in combat.")
+    pressWrapped(state)
+    state.clear()
+    pressWrapped(state)
+    equal(state.messages[1], "DQT: cycle probe: group 1 ran.", "the counter wraps")
+    -- The right button and the press's down half change nothing.
+    state.clear()
+    pressWrapped(state, "LeftButton", true)
+    pressWrapped(state, "RightButton")
+    equal(state.env.DyresQuestTargetingButton:GetAttribute("dqt-probe-index"), 1)
+    -- Rebuilds wait; off puts the targeting back, out of combat.
+    state.slash("add Goretusk")
+    equal(state.env.DyresQuestTargetingButton:GetAttribute("dqt-probe-count"), 4)
+    state.slash("cycle_probe off")
+    equal(state.last(), "DQT: The cycle probe ends out of combat. Nothing changed.")
+    state.combat = false
+    state.slash("cycle_probe off")
+    equal(state.said("DQT: Cycle probe off: the target button targets again."), true)
+    equal(state.env.DyresQuestTargetingButton:GetAttribute("dqt-probe-count"), 0)
+    equal(state.env.DyresQuestTargetingButton:GetAttribute("dqt-probe-group1"), nil)
+    contains(state.buttonText(), "/tar Goretusk", "the skipped rebuild")
+    lacks(state.buttonText(), "probe")
+    equal(before ~= state.buttonText(), true)
+    -- With the count at 0, the wrap does nothing to a normal press.
+    local text = state.buttonText()
+    pressWrapped(state)
+    equal(state.buttonText(), text)
+end)
+
+test("cycle probe updown: a key-down runs a group; the key-up runs the next, or nothing after a find", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101})
+    withWrap(state)
+    state.slash("cycle_probe updown 4 Mangy Wolf")
+    contains(state.last(), "key-down and key-up each run")
+    local button = state.env.DyresQuestTargetingButton
+    equal(button:GetAttribute("pressAndHoldAction"), true)
+    equal(button:GetAttribute("typerelease"), "macro")
+    state.near = {}
+    -- Key press 1: down runs group 1 (finds nothing), up runs group 2 (no wolf near).
+    state.clear()
+    pressWrapped(state, "LeftButton", true)
+    pressWrapped(state, "LeftButton", false)
+    equal(state.messages[1], "DQT: cycle probe: group 1 ran.")
+    equal(state.messages[2], "DQT: cycle probe: press 1 (down, mouse none) chose group 1; target before none, "
+        .. "after none.")
+    equal(state.messages[3], "DQT: cycle probe: group 2 ran.")
+    equal(state.messages[4], "DQT: cycle probe: press 2 (up, mouse none) chose group 2; target before none, "
+        .. "after none.")
+    -- Key press 2: down runs group 3 and finds the wolf, so up runs nothing.
+    state.near = {["Mangy Wolf"] = true}
+    state.clear()
+    pressWrapped(state, "LeftButton", true)
+    pressWrapped(state, "LeftButton", false)
+    equal(state.messages[1], "DQT: cycle probe: group 3 ran.")
+    contains(state.messages[2], "chose group 3; target before none, after live.")
+    equal(state.messages[3], "DQT: cycle probe: the key-up ran nothing.")
+    contains(state.messages[4], "(up, mouse none) skipped (the key-down found a mob); target before live, after live.")
+    equal(state.target, "Mangy Wolf", "the find stays")
+    -- A mouse click acts once, on the release: its down half runs nothing.
+    state.mouseClick = "LeftButton"
+    state.clear()
+    pressWrapped(state, "LeftButton", true)
+    pressWrapped(state, "LeftButton", false)
+    equal(#state.messages, 2)
+    equal(state.messages[1], "DQT: cycle probe: group 4 ran.")
+    contains(state.messages[2], "(up, mouse LeftButton) chose group 4")
+    state.mouseClick = nil
+    state.slash("cycle_probe off")
+    equal(button:GetAttribute("pressAndHoldAction"), nil)
+    equal(button:GetAttribute("typerelease"), nil)
+end)
+
+test("cycle probe: limits, the name, combat, and a client without the wrap", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101})
+    state.slash("cycle_probe")
+    equal(state.last(), "DQT: The cycle probe needs SecureHandlerWrapScript, which this client lacks.")
+    withWrap(state)
+    for _, bad in ipairs({"1", "9"}) do
+        state.slash("cycle_probe " .. bad)
+        contains(state.last(), "Use /dqt cycle_probe [updown] [n] [name]")
+    end
+    state.slash("cycle_probe 3 Bad;Name")
+    equal(state.last(), "DQT: A name cannot contain \";\" or a line break.")
+    state.target = "Kobold Vermin"
+    state.slash("cycle_probe")
+    contains(state.last(), "4 groups set, group 2 and 3 target Kobold Vermin.", "the target's name by default")
+    -- "%t" typed in chat is not expanded by the client: the probe reads the target.
+    state.slash("cycle_probe 4 %T")
+    contains(state.last(), "4 groups set, group 2 and 3 target Kobold Vermin.", "%T is the target")
+    state.slash("cycle_probe %t")
+    contains(state.last(), "group 2 and 3 target Kobold Vermin.")
+    state.target = nil
+    state.slash("cycle_probe 4 %t")
+    equal(state.last(), "DQT: Target a mob, or type its name.", "no target: one line")
+    state.slash("cycle_probe 2")
+    contains(state.last(), "2 groups set, no name")
+    equal(state.env.DyresQuestTargetingButton:GetAttribute("dqt-probe-group3"), nil, "old groups cleared")
+    state.combat = true
+    state.slash("cycle_probe 3")
+    equal(state.last(), "DQT: The cycle probe starts out of combat only. Nothing changed.")
+end)
+
+-- Units the scan probe reads: state.units[token] = {guid, id, name, dead, player, near, far, plate}.
+local function withUnits(state)
+    local env = state.env
+    state.units = {}
+    local function unit(token)
+        if token == "target" and state.target then
+            return state.units.target or {name = state.target}
+        end
+        return state.units[token]
+    end
+    env.UnitExists = function(token) return unit(token) ~= nil end
+    env.UnitName = function(token)
+        if token == "player" then return "Dyre" end
+        local u = unit(token)
+        return u and u.name
+    end
+    env.UnitGUID = function(token) local u = unit(token) return u and u.guid end
+    env.UnitIsPlayer = function(token) local u = unit(token) return u and u.player or false end
+    env.UnitIsDead = function(token) local u = unit(token) return u and u.dead or false end
+    env.C_CreatureInfo = {GetCreatureID = function(guid)
+        equal(state.secrets[guid], nil, "never a secret GUID")
+        for _, u in pairs(state.units) do if u.guid == guid then return u.id end end
+    end}
+    env.CheckInteractDistance = function(token, index)
+        local u = unit(token)
+        if state.tierRefused then error("blocked") end
+        return u and ((index == 3 and u.near) or (index == 4 and (u.near or u.far))) or false
+    end
+    env.C_NamePlate = {GetNamePlateForUnit = function(token) local u = unit(token) return u and u.plate or nil end}
+    env.C_CVar = {GetCVar = function(name) equal(name, "nameplateMaxDistance") return "45" end}
+end
+
+test("scan probe: one line per new unit, secrets named, a summary, and a saved log", function()
+    local state = fixture({db = DB, focus = 101, quests = CONDOR_QUEST})
+    withUnits(state)
+    state.slash("scan_probe")
+    contains(state.last(), "scan probe on: nameplateMaxDistance 45, events 6 of 6.")
+    state.units.nameplate1 = {guid = "Creature-1", id = 2033, name = "Dire Condor", far = true, plate = {}}
+    state.clear()
+    state.emit("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    equal(state.last(), "DQT: scan probe: plate nameplate1, guid ok, id 2033, name Dire Condor, dead no, "
+        .. "within 28 yd, plate yes, sought yes, combat no.")
+    state.emit("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    equal(#state.messages, 1, "a unit seen before gives no line")
+    state.units.nameplate2 = {guid = "Creature-2", name = "Kobold", plate = {}}
+    state.secrets["Creature-2"], state.secrets.Kobold = true, true
+    state.combat = true
+    state.emit("NAME_PLATE_UNIT_ADDED", "nameplate2")
+    equal(state.last(), "DQT: scan probe: plate nameplate2, guid secret, id none, name secret, dead no, "
+        .. "beyond 28 yd, plate yes, sought no, combat yes.")
+    state.units.mouseover = {guid = "Creature-3", id = 99, name = "Old Bear", dead = true, near = true}
+    state.tierRefused = true
+    state.emit("UPDATE_MOUSEOVER_UNIT")
+    equal(state.last(), "DQT: scan probe: mouseover mouseover, guid ok, id 99, name Old Bear, dead yes, "
+        .. "tier refused, plate no, sought no, combat yes.")
+    state.units.player2 = {guid = "Player-1", name = "Someone", player = true, plate = {}}
+    state.emit("NAME_PLATE_UNIT_ADDED", "player2")
+    equal(state.last():find("Someone"), nil, "players are skipped")
+    state.emit("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    state.emit("UNIT_DIED", "Creature-1")
+    state.combat = false
+    state.clear()
+    state.slash("scan_probe off")
+    equal(state.last(), "DQT: scan probe off: plates at start 0, plates added 4, removed 1, forbidden 0, "
+        .. "mouseover 1, target 0, died 1 (GUID secret 0); reads 3: GUID readable 2, secret 1, none 0; names readable 2; sought 1; "
+        .. "nameplateMaxDistance 45. Saved: DyresQuestTargetingDB.scanProbeLog.")
+    local log = state.env.DyresQuestTargetingDB.scanProbeLog
+    equal(#log, 3)
+    equal(log[2].guid, "secret")
+    equal(type(log[1].at), "number", "each read has its time since the probe started")
+    contains(table.concat(state.dqt.PROFILE_CHARACTER_KEYS, ","), "scanProbeLog", "kept with the character")
+    state.slash("scan_probe off")
+    equal(state.last(), "DQT: No scan probe is running.")
+end)
+
+test("scan probe: the chat lines stop at a cap per kind; a client without an event skips it", function()
+    local state = fixture()
+    withUnits(state)
+    state.unknownEvents = {FORBIDDEN_NAME_PLATE_UNIT_ADDED = true}
+    state.slash("scan_probe on")
+    contains(state.last(), "events 5 of 6. Not on this client: FORBIDDEN_NAME_PLATE_UNIT_ADDED.")
+    state.clear()
+    -- 25 mouseover reads first: they must not use up the plates' lines (run 1).
+    for index = 1, 25 do
+        state.units.mouseover = {guid = "Creature-m" .. index, id = index, name = "Hover " .. index}
+        state.emit("UPDATE_MOUSEOVER_UNIT")
+    end
+    equal(#state.messages, 21, "20 mouseover lines and one that says the rest are saved")
+    state.clear()
+    for index = 1, 25 do
+        state.units["nameplate" .. index] = {guid = "Creature-" .. index, id = index, name = "Mob " .. index}
+        state.emit("NAME_PLATE_UNIT_ADDED", "nameplate" .. index)
+    end
+    equal(#state.messages, 21, "the plates get their own 20 lines")
+    contains(state.messages[1], "scan probe: plate nameplate1,")
+    equal(#state.env.DyresQuestTargetingDB.scanProbeLog, 50)
+end)
+
+test("scan probe: a plate for a mob first read by mouseover, plates shown at the start, and status", function()
+    local state = fixture()
+    withUnits(state)
+    -- A plate already shown when the probe starts.
+    state.units.nameplate3 = {guid = "Creature-30", id = 30, name = "Early Wolf", plate = {}}
+    state.slash("scan_probe")
+    equal(state.last(), "DQT: scan probe: plate at start nameplate3, guid ok, id 30, name Early Wolf, dead no, "
+        .. "beyond 28 yd, plate yes, sought no, combat no.")
+    -- Run 1 (Dyre, 2026-11-29): the mouseover read came first, and the plate line for
+    -- the same mob was dropped as already seen.
+    state.units.mouseover = {guid = "Creature-7", id = 7, name = "Wildthorn Stalker", plate = {}}
+    state.emit("UPDATE_MOUSEOVER_UNIT")
+    state.units.nameplate1 = state.units.mouseover
+    state.clear()
+    state.emit("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    equal(state.last(), "DQT: scan probe: plate nameplate1, guid ok, id 7, name Wildthorn Stalker, dead no, "
+        .. "beyond 28 yd, plate yes, sought no, combat no.", "its own line")
+    state.emit("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    state.slash("scan_probe status")
+    equal(state.last(), "DQT: scan probe status: plates at start 1, plates added 1, removed 1, forbidden 0, "
+        .. "mouseover 1, target 0, died 0; reads 3.")
+    state.slash("scan_probe")
+    contains(state.last(), "scan probe status:", "on while running gives the status")
+    state.slash("scan_probe off")
+    state.slash("scan_probe status")
+    equal(state.last(), "DQT: No scan probe is running.")
+end)
+
+test("scan probe: target <name> sets the button and says whether a press made it the target", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101})
+    withUnits(state)
+    withWrap(state)
+    local before = state.buttonText()
+    state.slash("scan_probe target Moonstalker Runt")
+    equal(state.buttonText(), "/cleartarget\n/targetexact Moonstalker Runt")
+    state.units.target = {guid = "Creature-9", id = 2070, name = "Moonstalker Runt"}
+    state.near = {["Moonstalker Runt"] = true}
+    state.clear()
+    runMacroText(state, state.buttonText())
+    equal(state.said("DQT: scan probe: Moonstalker Runt became the target, beyond 28 yd, plate no."), true)
+    state.slash("add Goretusk")
+    equal(state.buttonText(), "/cleartarget\n/targetexact Moonstalker Runt", "rebuilds wait")
+    state.slash("scan_probe off")
+    equal(state.said("DQT: Scan probe's target test off: the target button targets again."), true)
+    contains(state.buttonText(), "/tar Goretusk")
+    equal(before ~= state.buttonText(), true)
+    state.combat = true
+    state.slash("scan_probe target Kobold")
+    equal(state.last(), "DQT: The scan probe's target test starts out of combat only. Nothing changed.")
+    state.combat = false
+    state.target = "Moonstalker Runt"
+    state.slash("scan_probe target %T")
+    equal(state.buttonText(), "/cleartarget\n/targetexact Moonstalker Runt", "%T is the target")
+    state.slash("scan_probe off")
+    state.target, state.units.target = nil, nil
+    state.slash("scan_probe target")
+    equal(state.last(), "DQT: Target a mob, or type its name.")
+end)
+
+-- Cycling target groups and the scan (built, Dyre, 2026-11-29).
+local function groupCount(state)
+    return state.env.DyresQuestTargetingButton:GetAttribute("dqt-groups")
+end
+
+local function nextGroup(state)
+    return state.env.DyresQuestTargetingButton:GetAttribute("dqt-next")
+end
+
+-- Twelve hit list names with the wrap installed (it installs at a write after the
+-- client has SecureHandlerWrapScript).
+local function cyclingState(options)
+    local state = fixture(options or {})
+    withWrap(state)
+    local names = longHitList(state)
+    equal(state.wrap ~= nil, true, "the cycling wrap is installed")
+    equal(state.wrap.pre, state.dqt.CYCLE_GROUP_PRE)
+    return state, names
+end
+
+test("groups: strict priority, each filled to 255, past the cap left out, one group with nothing", function()
+    local state = fixture()
+    local settings = {mark = true, mobMarker = 8, npcMarker = 4, opener = ""}
+    local targets = {}
+    for index = 1, 40 do
+        targets[index] = {name = (index % 2 == 0) and ("Long Mob Name Number " .. index) or ("Mob " .. index),
+            exact = true}
+    end
+    local packed = state.dqt.PackGroups(targets, settings, 255, 3)
+    equal(#packed.groups, 3, "capped")
+    local order = {}
+    for _, group in ipairs(packed.groups) do
+        equal(#group.body <= 255, true)
+        for _, target in ipairs(group.names) do order[#order + 1] = target.name end
+    end
+    -- Strict: names in exact priority order (most wanted, the last, first), no gaps.
+    for index, name in ipairs(order) do
+        equal(name, targets[#targets - index + 1].name, "strict order at " .. index)
+    end
+    equal(#packed.kept + #packed.dropped, 40)
+    equal(packed.dropped[1].name, targets[#targets - #order].name, "left out from the first that did not fit")
+    -- Each group full: the next name would not have fit.
+    local first = packed.groups[1]
+    equal(#first.body + #("\n/targetexact [noexists][dead] " .. packed.groups[2].names[1].name) > 255, true)
+    local empty = state.dqt.PackGroups({}, settings, 255, 3)
+    equal(#empty.groups, 1)
+    contains(empty.groups[1].body, "nothing to target")
+end)
+
+test("cycling: each press runs the next group, back to group 1 after a find, in combat too", function()
+    local state, names = cyclingState()
+    local count = groupCount(state)
+    equal(count >= 3, true)
+    equal(nextGroup(state), 1)
+    state.near = {}
+    pressWrapped(state)
+    equal(nextGroup(state), 2, "a miss moves on")
+    pressWrapped(state)
+    equal(nextGroup(state), 3)
+    -- A mob of group 3 is near: that press finds it, and the next starts over.
+    local group3 = state.env.DyresQuestTargetingButton:GetAttribute("dqt-group3")
+    local wanted = group3:match("/targetexact ([^\n]+)")
+    state.near[wanted] = true
+    state.combat = true
+    pressWrapped(state)
+    equal(state.target, wanted, "the press found it, in combat")
+    equal(nextGroup(state), 1, "back to group 1 after a find")
+    -- With that live target already there, the next press cannot tell a find: a miss.
+    state.near[wanted] = nil
+    pressWrapped(state)
+    equal(nextGroup(state), 2)
+    -- Misses wrap.
+    state.target = nil
+    for _ = 1, count - 1 do pressWrapped(state) end
+    equal(nextGroup(state), 1, "wraps")
+    -- The end of a fight starts again at group 1; so does a rebuild.
+    pressWrapped(state)
+    state.combat = false
+    state.emit("PLAYER_REGEN_ENABLED")
+    equal(nextGroup(state), 1, "each fight starts at group 1")
+    pressWrapped(state)
+    state.slash("add_exact Another Mob")
+    equal(nextGroup(state), 1, "a rebuild starts at group 1")
+    -- The right button and a press's down half change nothing.
+    pressWrapped(state, "RightButton")
+    pressWrapped(state, "LeftButton", true)
+    equal(nextGroup(state), 1)
+end)
+
+test("cycling: one group does not cycle; a probe stops it; the macro is plain group 1", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101})
+    withWrap(state)
+    state.slash("add_exact Kobold")
+    equal(groupCount(state), 1)
+    local text = state.buttonText()
+    pressWrapped(state)
+    equal(state.buttonText(), text, "no swap with one group")
+    local cycling, names = cyclingState()
+    cycling.slash("button_probe 300")
+    equal(groupCount(cycling), 0, "no cycling while a probe holds the button")
+    cycling.slash("button_probe off")
+    equal(groupCount(cycling) >= 3, true, "back after off")
+    cycling.settings.DQT_TARGET_WITH:SetValue("both")
+    equal(cycling.character[1].body, cycling.env.DyresQuestTargetingButton:GetAttribute("dqt-group1"),
+        "the macro is group 1")
+    equal(#cycling.character[1].body <= 255, true)
+    cycling.settings.DQT_TARGET_WITH:SetValue("macro")
+    equal(groupCount(cycling), 1, "Macro alone: one group, what fits in the macro")
+    equal(#cycling.dqt.current.dropped > 0, true, "the rest under Not targeted")
+end)
+
+-- A plate find for a unit; withUnits mocks the unit APIs.
+local function plate(state, token, unit)
+    state.units[token] = unit
+    state.emit("NAME_PLATE_UNIT_ADDED", token)
+    state.advance(1)
+end
+
+test("scan: a seen sought mob goes first in group 1 and the button glows; the box keeps its order", function()
+    local state, names = cyclingState()
+    withUnits(state)
+    local boxBefore = table.concat(boxLines(state), "\n")
+    local seenName = names[2] -- one of the least wanted, in the last group
+    equal(state.dqt.TargetButtonGlowing(), false)
+    plate(state, "nameplate1", {guid = "Creature-5", id = 5, name = seenName, plate = {}})
+    equal(state.dqt.TargetButtonGlowing(), true, "glows while a sought mob is seen")
+    contains(state.buttonText(), "/cleartarget\n/targetexact " .. seenName .. "\n", "the seen mob first")
+    equal(nextGroup(state), 1, "the next press gets it")
+    contains(state.buttonText(), "/targetexact [noexists][dead] " .. names[#names] .. "\n",
+        "then the most wanted of the rest")
+    equal(table.concat(boxLines(state), "\n"), boxBefore, "the box stays the priority list")
+    -- A press finds it.
+    state.near = {[seenName] = true}
+    pressWrapped(state)
+    equal(state.target, seenName)
+    -- Killed: its corpse targeted and its plate gone: back to the plain list, glow off.
+    state.units.target = {name = seenName, dead = true}
+    state.emit("PLAYER_TARGET_CHANGED")
+    state.emit("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    state.advance(1)
+    equal(state.dqt.TargetButtonGlowing(), false)
+    contains(state.buttonText(), "/cleartarget\n/targetexact " .. names[#names] .. "\n", "the plain list")
+end)
+
+test("scan: matches by NPC ID and as the lines target; corpses, secrets, players, and expiry", function()
+    local state = fixture({db = DB, focus = 101, quests = CONDOR_QUEST})
+    withWrap(state)
+    withUnits(state)
+    state.slash("add Wolf")
+    state.slash("add_exact Old Bear")
+    -- A similar entry matches a name containing it, as /tar does.
+    plate(state, "nameplate1", {guid = "Creature-1", id = 1, name = "Mangy Wolf"})
+    equal(state.dqt.TargetButtonGlowing(), true, "Wolf matches Mangy Wolf")
+    state.emit("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    -- An exact entry matches only the whole name.
+    plate(state, "nameplate2", {guid = "Creature-2", id = 2, name = "Old Bear Cub"})
+    equal(state.dqt.TargetButtonGlowing(), false, "not Old Bear Cub")
+    -- The quest's mob by NPC ID, whatever the name reads.
+    local condor
+    for _, target in ipairs(state.dqt.current.kept) do
+        if target.name == "Dire Condor" then condor = target end
+    end
+    equal(type(condor.id), "number", "QuestieDB gives the ID")
+    state.secrets.Hidden = true
+    plate(state, "nameplate3", {guid = "Creature-3", id = condor.id, name = "Hidden"})
+    equal(state.dqt.TargetButtonGlowing(), true, "by ID with a secret name")
+    -- UNIT_DIED drops it.
+    state.emit("UNIT_DIED", "Creature-3")
+    state.advance(1)
+    equal(state.dqt.TargetButtonGlowing(), false)
+    -- Secret GUID and name, a player, a dead unit: no find.
+    state.secrets["Creature-4"], state.secrets.Ghost = true, true
+    plate(state, "nameplate4", {guid = "Creature-4", name = "Ghost"})
+    plate(state, "nameplate5", {guid = "Player-5", name = "Mangy Wolf", player = true})
+    plate(state, "nameplate6", {guid = "Creature-6", id = 6, name = "Mangy Wolf", dead = true})
+    equal(state.dqt.TargetButtonGlowing(), false)
+    -- A mouseover find expires after 30 s; a dead target read drops it at once.
+    state.units.mouseover = {guid = "Creature-7", id = 7, name = "Mangy Wolf"}
+    state.emit("UPDATE_MOUSEOVER_UNIT")
+    equal(state.dqt.TargetButtonGlowing(), true)
+    state.advance(31)
+    equal(state.dqt.TargetButtonGlowing(), false, "expired")
+    state.emit("UPDATE_MOUSEOVER_UNIT")
+    state.target = "Mangy Wolf"
+    state.units.target = {guid = "Creature-7", id = 7, name = "Mangy Wolf", dead = true}
+    state.emit("PLAYER_TARGET_CHANGED")
+    equal(state.dqt.TargetButtonGlowing(), false, "its corpse targeted drops it")
+end)
+
+test("scan: in combat nothing secure changes; the glow shows whenever near; the end of combat applies it", function()
+    local state, names = cyclingState()
+    withUnits(state)
+    local seenName = names[2]
+    local plainFirst = state.buttonText()
+    state.combat = true
+    plate(state, "nameplate1", {guid = "Creature-5", id = 5, name = seenName})
+    equal(state.buttonText(), plainFirst, "no secure change in combat")
+    equal(state.dqt.TargetButtonGlowing(), true, "glows at once in combat (Dyre: \"Glow whenever near\")")
+    -- Presses run the groups as they stand; the glow stays while it is seen.
+    state.near = {}
+    pressWrapped(state)
+    equal(nextGroup(state), 2)
+    equal(state.dqt.TargetButtonGlowing(), true)
+    state.combat = false
+    state.emit("PLAYER_REGEN_ENABLED")
+    contains(state.buttonText(), "/cleartarget\n/targetexact " .. seenName .. "\n", "applied after combat")
+    equal(nextGroup(state), 1)
+    equal(state.dqt.TargetButtonGlowing(), true)
+end)
+
+test("debug lists the groups, the counter, and the seen set; /dqt list stays the priority list", function()
+    local state, names = cyclingState()
+    withUnits(state)
+    plate(state, "nameplate1", {guid = "Creature-5", id = 5, name = names[2]})
+    state.clear()
+    state.slash("debug")
+    equal(state.said("debug groups=" .. groupCount(state) .. " next=1 wrap=true glow=true"), true)
+    equal(state.said("debug group 1 ("), true)
+    equal(state.said("debug seen: " .. names[2]:lower() .. " (finds 1)"), true)
+    state.clear()
+    state.slash("list")
+    equal(state.messages[3], "DQT:   " .. names[#names] .. " (hit list, exact)", "most wanted first, as before")
+    lacks(table.concat(state.messages, "\n"), "group", "no groups in the player's view")
+end)
+
+test("glow: the button shows at least 80% while it glows, then goes back to its setting", function()
+    local state, names = cyclingState()
+    withUnits(state)
+    state.env.GameTooltip = {SetOwner = function() end, SetText = function() end, AddLine = function() end,
+        Show = function() end, Hide = function() end}
+    local button = state.env.DyresQuestTargetingButton
+    local setting = state.settings.DYRE_DYRESQUESTTARGETING_BUTTON_OPACITY
+    setting:SetValue(0)
+    equal(button.alpha, 0)
+    state.combat = true
+    plate(state, "nameplate1", {guid = "Creature-5", id = 5, name = names[2]})
+    equal(state.dqt.TargetButtonGlowing(), true)
+    equal(button.alpha, 0.8, "80% when glowing (Dyre), in combat too")
+    setting:SetValue(95)
+    equal(button.alpha, 0.95, "the setting, when higher")
+    setting:SetValue(0)
+    -- The mouse over it, then the glow ends: still 80% while the mouse stays.
+    button.scripts.OnEnter(button)
+    state.emit("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    equal(state.dqt.TargetButtonGlowing(), false)
+    equal(button.alpha, 0.8, "the mouse-over rule")
+    button.scripts.OnLeave(button)
+    equal(button.alpha, 0, "back to the setting")
+    state.combat = false
+    plate(state, "nameplate2", {guid = "Creature-6", id = 6, name = names[3]})
+    state.toolkit.Unlock()
+    equal(button.alpha, 1, "unlocked: fully shown")
+    state.toolkit.Lock()
+    equal(button.alpha, 0.8)
+    state.emit("NAME_PLATE_UNIT_REMOVED", "nameplate2")
+    equal(button.alpha, 0)
 end)
 
 local failed = 0

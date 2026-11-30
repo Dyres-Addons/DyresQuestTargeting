@@ -449,6 +449,14 @@ local function Sections()
     end
     Add("targets", "Targets, most wanted first", targets)
     Add("dropped", DQT.LEFT_OUT_TITLE, dropped)
+    -- "Both": greyed, the names the macro misses, which the button still reaches.
+    local notInMacro = {}
+    if current and DQT.db.targetWith == "both" then
+        for _, target in ipairs(current.notInMacro or {}) do
+            notInMacro[#notInMacro + 1] = TargetItem(target, true)
+        end
+    end
+    Add("notInMacro", DQT.NOT_IN_MACRO_TITLE, notInMacro)
     -- The footer bar is the hit list's title (author), so it has no title row.
     Add("added", nil, added)
     return sections
