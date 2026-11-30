@@ -53,9 +53,7 @@ This doc is the source: change the text here first, then paste it into
 CurseForge. It is written in the author's voice (the dyre-voice skill).
 
 ```markdown
-In classic, for the umpteenth time running through the leveling process, I relied on RestedXP and Zygor's guides to catch up to my friends. But, when I started playing Forever, I wanted to go at my own pace and explore the world. RestedXP's targeting macro was the one part of RestedXP I still wanted, but it's one account macro that all my characters share, and it follows the guide, not my quest log. So I built my own.
-
-**Dyre's Quest Targeting** shows the quest you're focused on and keeps a target button up to date with what that quest still needs. Press the button, or its key, and it targets the mob or NPC and marks it. You can add your own targets to a "hit list" too. It works best with QuestieDB (I still think Questie's user experience is better than the built in Quest Journal, for now). I also wanted something similar to RestedXP's targeting macro when I used Zygor, which lacked that one-button-targeting feature. So, I made it work with Zygor, Questie, and RestedXP - while solving the problems I saw in each. For example, RestedXP's little blue arrow lacks. So we also work with TomTom and the in-game waypoint marker for the optimal quest navigation experience, too.
+In classic, for the umpteenth time running through the leveling process, I relied on RestedXP and Zygor's guides to catch up to my friends. But, when I started playing Forever, I wanted to go at my own pace (slow) and explore the world. RestedXP's targeting macro was the one part of RestedXP I still wanted, but it's one account macro that all my characters share, and it follows the guide, not my quest log. So I built my own. Dyre's Quest Targeting shows the quest you're focused on and keeps a target button up to date with what that quest still needs. Press the button, or its key, and it targets the mob or NPC and marks it. You can add your own targets to a "hit list" too. It works best with QuestieDB (and, I think Questie's user experience is better than the built in Quest Journal, for now). I also wanted something similar to RestedXP's targeting macro when I used Zygor, which lacked that one-button-targeting feature. So, I made it work with Zygor, Questie, and RestedXP - while solving the problems I saw in each (e.g., RestedXP's arrow navigator).
 
 ### It lights up when your mob is close
 DQT watches the nameplates around you and whatever your mouse is over. When a mob you're after shows up, the target button glows, and out of combat your next press goes for that mob first and marks it. It works with the mobs your quest needs and the names on your hit list. The glow shows in combat too, and if you've turned the button's opacity way down, it still shows at 80% while it glows, so you won't miss it. Turn on enemy nameplates (V) to get the most out of it.
@@ -100,7 +98,7 @@ A new step updates the button. By default, the focus you changed last wins, whet
 
 ### Questie and TomTom
 - **Follow Questie's tracker focus** is on by default. DQT follows the quest you focus in Questie's tracker or in the game's quest log, whichever you set last.
-- **Keep Questie's and the game's focus in sync** is off by default.
+- **Keep Questie's and the game's focus in sync** is off by default. What this does is change the game's quest focus when you focus a quest or quest step in Questie; or, if you change the game's focused quest, we keep Questie in sync.
 - **Point TomTom at the focused quest** is off by default. The TomTom arrow goes to the guide step's location when the step has one. Otherwise it goes to the nearest mob the button looks for, or to the turn-in when the quest is done.
 
 These settings are under "Integrations". DQT reads the other AddOns' data directly, so an update to one of them can break that part. If that happens, DQT follows your focused quest and the button keeps working.
