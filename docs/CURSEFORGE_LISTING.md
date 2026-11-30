@@ -66,10 +66,10 @@ In classic, for the umpteenth time running through the leveling process, I relie
 
 ### The target button
 - **Press it your way.** Click it, or bind a key under "Key Bindings" on DQT's settings page. A controller presses it through that key, so you don't need an action bar slot.
-- **Room for a lot of names.** It holds about four times what my old macro did. Anything that still doesn't fit shows greyed in the Target Box under "Not targeted (no room)".
+- **The names that matter most.** The game runs only so much of a button's text, so it holds about 3 names, the same as a macro. Your most wanted names go first, and the rest show greyed in the Target Box under "Not targeted (no room)".
 - **Live mobs first.** It goes for a live mob over a corpse, so a corpse of the mob you want most doesn't hide a live one further down the list.
 - **Hit list clicks.** Right-click it to add your target to the hit list, and Shift-right-click to remove it. Both work in combat.
-- Move it with `/dqt unlock`, and set its size at the top of the settings page.
+- Move it with `/dqt unlock`, and set its size and opacity at the top of the settings page. Even at 0%, it shows when your mouse is over it, so you never click it blind.
 
 ### What it does when it finds one
 - **Markers.** It puts a skull on a mob and a green triangle on an NPC. You can pick other markers or turn marking off.
@@ -77,8 +77,8 @@ In classic, for the umpteenth time running through the leveling process, I relie
 - If it finds only a corpse, it marks nothing.
 - The game doesn't let AddOns change the button in combat, so DQT updates it when combat ends.
 
-### Where did the macro go?
-DQT used to keep a macro, "! Target (DQT)". I played with the target button alone for hours, and it does the job better, so the macro is gone. At your first login after the update, DQT deletes its own old macro once and tells you in chat. Your other macros stay.
+### Prefer a macro?
+A player asked for the macro back, so it's an option again. Pick "Macro" or "Both" under "Target with" at the top of the settings, and DQT keeps a "! Target (DQT)" macro for you to put on an action bar. The macro and the button each hold about 3 targets. With only the macro, DQT hides the button, and the Target Box shows what fits in the macro. Switch back to the button and DQT deletes its macro. Your other macros stay.
 
 ### The Target Box
 The box shows your focused quest, what the button looks for with drop rates, the names it has no room for, and your hit list. The plus adds your target, and a Shift-click adds the exact name. With no target, the plus lets you type a name. Each name has a red X to remove it, and you can drag names up or down to change their order. All of this works in combat too.

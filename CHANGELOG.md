@@ -3,6 +3,19 @@
 Player-facing changes for each Dyre's Quest Targeting release, newest first. The
 release builder puts the matching section at the top of each release's notes.
 
+## 1.9.1
+
+### Features
+
+- The macro is back as an option, because a player asked for it. Pick "Target with" at the top of DQT's settings: "Button" (the default), "Macro", or "Both". The macro is "! Target (DQT)" again, a character macro you put on an action bar. It holds about 3 targets, the same as the button. With only the macro, the button hides and the Target Box shows what fits in the macro. Switch back to the button and DQT deletes its macro.
+- "Target button opacity" sits under "Target button size". Set it anywhere from 0% to 100% (80% to start). The button always shows at least 80% when your mouse is over it, and fully while you move it with `/dqt unlock`, so you never click it blind.
+
+### Fixes
+
+- The target button now marks and attacks every time. Before, a long target list cut off the marking, the "On a mob, also" spell or attack, and the go-back to your old target, because the game only runs the first 256 letters of a button's text. I measured that limit in the game, so the button now holds about 3 targets, the same as the macro, and the Target Box shows the rest under "Not targeted (no room)" instead of listing names the button never looked for.
+
+- With "Keep Questie's and the game's focus in sync" on, a quest you pick in the game's quest log or on the map now shows "(Focus)" in the Target Box, not "(Questie)". The targeting was already right; only the label was wrong.
+
 ## 1.9.0
 
 ### Features

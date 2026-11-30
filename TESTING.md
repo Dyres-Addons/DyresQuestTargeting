@@ -115,12 +115,50 @@ With `/dqt debug` for details:
    Forever's mobs.
 7. `/dqt add Goretusk` finds Great Goretusk; `/dqt add_exact` does not.
    `/dqt add` with a dead mob targeted adds its name.
-40. Settings page: no setting, tooltip, or heading mentions a macro; there is
-    no "Target with" and no "Use an account-wide macro". The page starts with
-    "Target button size", with no "Reset" (its gold tick marks 100%); the
+40. Settings page: only "Target with" and the greyed button rows' tooltips
+    mention a macro; there is no "Use an account-wide macro". The page starts
+    with "Target with", then "Target button size", with no "Reset" (its gold tick
+    marks 100%), then "Target button opacity"; the
     marker switch reads "Mark targets"; the headings read "Integrations" and
     "Target Box"; no tooltip says "Experimental"; "Key Bindings" is last. No on/off switch: with
     `/dqt off`, `/reload` says "/dqt on turns it back on".
+44. Button text limit (`/dqt button_probe`): out of combat, with the target
+    button on screen, type `/dqt button_probe` (1023 letters). Chat says "asked
+    1023, set 1023, read back 1023" (a smaller read-back number means the client
+    cut the text when it was set; an error is printed too). Press the target
+    button (click, or its key): "DQT: button probe: all 1023 letters ran." means
+    the whole text ran; "cut. The client ran only K of the 1023 letters." gives
+    the exact count when the cut is in the last line (about the last 240
+    letters); nothing means the cut came earlier, so try a smaller n. One probe
+    with n a little above the limit (for example 400) gives K directly. Repeat
+    with `/dqt button_probe 1024`, then 2047, 2048, 4095, 4096 if those run. The
+    limit is K, or the largest n that runs whole. Measured on Forever
+    (2026-11-29): 100 and 256 ran whole; 260 was stored whole but ran only 256
+    or 257 bytes; 512 printed nothing. With the ruler: 257 "ran only 256 of the
+    257 letters". The limit is 256 bytes (Dyre, 2026-11-29), now
+    `DQT.BUTTON_LIMIT`. Run the probe again after a client patch. In combat,
+    `/dqt button_probe` changes nothing and says so. `/dqt debug` says a probe is
+    running. `/dqt button_probe off` puts the targeting back (check `/dqt debug`'s
+    text and a press on a quest mob). Report the limit to the lead session; it
+    goes into `DQT.BUTTON_LIMIT` (Macro.lua) and AGENTS.md's "The target button" in
+    a separate step.
+42. "Target with": it is first on the page and reads "Button" on
+    every character, also one that used the macro before 1.9.0. Pick "Macro":
+    chat says "Made the macro ...", "! Target (DQT)" shows under the
+    character's tab in `/macro` with the Hunter Marksman icon, the target button
+    hides, and "Target button size", "Target button opacity", and the "Press the
+    target button" key row grey out at once (or when the page is drawn again);
+    the other key rows stay live. Put the macro on a bar and press it near quest
+    mobs: it targets and marks as the button did. With many names, the box shows
+    the rest under "Not targeted (no room)" and `/dqt list` says "The macro looks
+    for". `/reload`: the macro stays and nothing says it is gone. Pick "Both": the
+    button shows, and the macro holds fewer names. Pick "Button" in combat (if the
+    page opens): the macro is deleted when combat ends, with one chat line, and
+    the button shows. Check that the macro's text never passes 255 letters
+    (`/dqt debug`).
+43. "Target button opacity": 80% at first (gold tick). Set 0%: the button
+    vanishes, and shows at 80% when the mouse is over it; `/dqt unlock` shows it
+    fully. In combat, a change applies at once.
 41. Target button's first place: on a character that never moved the button
     (or after `/run DyresQuestTargetingDB.buttonPlaced = nil
     DyresQuestTargetingDB.button.position = nil` and `/reload`), move the Target
@@ -140,10 +178,9 @@ With `/dqt debug` for details:
     "S-F", its tooltip "Key: Shift-F". Options > Key Bindings > Dyre's AddOns
     shows the same key on "Press the target button". Add 20 long names to the hit
     list (`/dqt add_exact Long Mob Name Num 01` to `20`): `/dqt debug` shows
-    "letters=" of 1023. Find the real limit: keep adding names (and focus a quest
-    with many names) until `/dqt debug` shows about 1000 letters, and check that
-    the key still finds the least wanted name (the last target line, before `/tm`)
-    with nothing more wanted near; if not, lower `BUTTON_LIMIT`. Past the limit,
+    "letters=" of 256 at most, and its text ends with `/targetlasttarget [dead]`
+    after the `/tm` line. Near a mob it found, a press marks it (and attacks, with
+    an opener set). Past the limit,
     the box lists the rest under "Not targeted (no room)", greyed, and `/dqt list`
     under the same title. In combat: the key works; a name added then reaches the
     button after combat, with no error. `/dqt unlock` moves the button apart from

@@ -17,13 +17,44 @@ prefix `DQT:`. Listings say plainly that it is for WoW: Forever.
 
 ### The targeting text (built; author-approved design)
 
-- No macro (author, 2026-11-28, 1.9.0): the "! Target (DQT)" macro and its
-  settings ("Target with", `db.targetMode`; "Use an account-wide macro",
-  `db.accountMacro`) are gone. Dyre's reasons: a controller presses the target
-  button through its key binding, so no one needs an action bar slot; and he
-  played about 4 to 5 hours with the button alone. The target button (see "The
-  target button") does all targeting. In this file, "the macro" in older
-  sections means the button's macro text (`DQT.BuildMacro`, kept by name).
+- The button by default (author, 2026-11-28, 1.9.0): 1.9.0 removed the
+  "! Target (DQT)" macro and its settings ("Target with", `db.targetMode`; "Use an
+  account-wide macro", `db.accountMacro`). Dyre's reasons: a controller presses
+  the target button through its key binding, so no one needs an action bar slot;
+  and he played about 4 to 5 hours with the button alone. In this file, "the
+  macro" in older sections means the targeting text (`DQT.BuildMacro`, kept by
+  name).
+- "Target with" is back as a choice (Dyre, 2026-11-29, after the first player
+  asked on CurseForge for the macro: "Fine."): `db.targetWith`, "button" ("Button", the
+  default), "macro" ("Macro"), or "both"; first on the settings page. Plain
+  labels and a tooltip with no capacity claim (Dyre, 2026-11-29: "drop the 'we
+  can do more with the button' claims from the UI until we sort this out"; the
+  labels were "Button (recommended)" and "Macro (limited)"). The same in every
+  other UI line, the README, and the listing. A new key, so a choice saved before 1.9.0 (`targetMode`,
+  still dropped) does not come back: everyone starts on the button. Part of the
+  profile. The macro is the character macro "! Target (DQT)" (`DQT.MACRO_NAME`,
+  icon 132177), made with `CreateMacro` when missing (a full character list:
+  one chat line), edited only when its text changes, out of combat only (in
+  combat `FlushTargets` writes it at `PLAYER_REGEN_ENABLED`). No account macro:
+  the account switch stays gone. Its text is `BuildMacro(targets, db,
+  DQT.MACRO_LIMIT)`, 255 letters, in the button's live-first form (same behavior
+  as the button, fewer names). Measured with real quest names and the default
+  markers (tests/run.lua "macro capacity"): 3 typical names with no opener or
+  `/startattack`, 2 with a 40-letter spell, 4 short names; the button (256)
+  holds the same (`DQT.MACRO_TARGETS_ESTIMATE` 3, checked by the test, not in
+  the UI). The tooltip: "Target with the target button, the "! Target (DQT)"
+  macro, or both. You put the macro on an action bar from the Macros window
+  (/macro)." With "macro"
+  only, the targeting is built at the macro's limit, so the box's "Not targeted
+  (no room)", `/dqt list` ("The macro looks for"), and the hidden button's key
+  all hold what the macro holds; with "both", they show the button's, and the
+  macro gets its own shorter text. Switching to "button" deletes the macro by
+  exact name in the character's macros (`DQT.WriteMacro(nil)` after a rebuild
+  that wanted it; out of combat), with one chat line; a "button" login deletes
+  nothing. Choosing "macro" or "both" sets `db.oldMacroRemoved`, and
+  `RemoveOldMacros` marks itself done without deleting while the macro is
+  chosen, so the one-time delete never takes the player's chosen macro (tests).
+  The login line names the macro when only the macro is chosen.
 - The old macro is deleted once (`DQT.RemoveOldMacros`; Dyre: "delete it once
   and tell once"): at the first rebuild after login, out of combat (in combat it
   waits for `PLAYER_REGEN_ENABLED`, `FlushTargets`), by exact name only, "! Target
@@ -36,7 +67,8 @@ prefix `DQT:`. Listings say plainly that it is for WoW: Forever.
   Blizzard's own Macro window makes (Blizzard_MacroUI.lua `MacroFrameMixin:
   DeleteMacro`), insecure code, so it is not protected out of combat; the delete
   is not confirmed in client. SanitizeDB drops `targetMode`, `showButton`, and
-  `accountMacro`, also from an old profile.
+  `accountMacro`, also from an old profile. The chat line also says how to get
+  the macro back ("Target with").
 - Rewritten only out of combat and only when the text changes. Text asked for
   in combat waits for `PLAYER_REGEN_ENABLED`. Quest events come in bursts; one
   rebuild 0.2 s after the first covers each.
@@ -47,7 +79,7 @@ prefix `DQT:`. Listings say plainly that it is for WoW: Forever.
   marks on an ally and on a mob that was not a quest mob): after `/cleartarget`,
   the last target is the player's own, so a corpse brought it back, and a marker
   after the go-back line marked it. Now the marker and opener see only the unit
-  found, and `nodead` skips a corpse. At most `DQT.BUTTON_LIMIT` (1023) letters:
+  found, and `nodead` skips a corpse. At most `DQT.BUTTON_LIMIT` (256) letters:
   when full, the least important names are left out, and `/dqt list` says which.
   With no names, a `//` comment says so. The button's icon is file ID 132177,
   "Hunter Marksman" (author's pick).
@@ -518,8 +550,8 @@ in this order: "Follow Questie's tracker focus", "Follow Zygor's current
 step", "Follow RestedXP's current step", "Follow OpenXP's current step", "Follow
 QuestTrail's current step", "Active
 guide", "Keep Questie's and the game's focus in sync", and "Point TomTom at the focused
-quest". Above it, the targeting settings: the button's size, the
-markers, the opener, "Smart targeting mode", and "Say targeting changes in chat". Only the place changed:
+quest". Above it, the targeting settings: "Target with", the button's size
+and opacity, the markers, the opener, "Smart targeting mode", and "Say targeting changes in chat". Only the place changed:
 saved keys, defaults, greying, and dependencies stay.
 
 Without their AddOns (author, 1.1.1), "Follow Questie's tracker focus" and
@@ -539,7 +571,12 @@ tests the same globals the features use (`QuestieLoader`, `TomTom`).
   game's with `C_SuperTrack.SetSuperTrackedQuestID`, and 0 clears it when you
   unfocus in Questie. The game has no objective focus: a Questie objective
   focus gives the game its quest, and a game focus on Questie's own quest
-  keeps Questie's (objective) focus.
+  keeps Questie's (objective) focus. DQT's own copy to Questie
+  (`copyingToQuestie`) is not a Questie change, so the focus stays the game's
+  and the box says "(Focus)" (Dyre, 1.9.0: "it says questie even if I
+  select in the in-game journal"). It changed only the label: both sides then
+  hold the same quest. Not handled: Questie's own "Follow Blizzard Super
+  Tracking" copying the game's focus (its hook may still say "(Questie)").
 - "Point TomTom at the focused quest" (`db.tomtom`; needs TomTom, and for a
   quest focus Questie): the nearest spawn of the quest mobs the macro lists
   (author-approved: Questie's own target can be a dropper the macro leaves
@@ -755,8 +792,44 @@ Guides Viewer Forever's action bar buttons are `SecureActionButtonTemplate` with
 - Macro.lua: the named secure button `DyresQuestTargetingButton`, `type` "macro",
   `useOnKeyDown` false and clicks "AnyUp", "AnyDown" (as the family's other
   key-bound buttons). Its text is `BuildMacro(targets, db)`, at most
-  `DQT.BUTTON_LIMIT` 1023 letters (the limit players report; the pinned source
-  documents none, so TESTING.md checks it in client). `DQT.current` holds it.
+  `DQT.BUTTON_LIMIT` 256 bytes (measured, below; 1.9.0 used 1023, the number
+  players report). `DQT.current` holds it.
+- The button probe (Dyre, 2026-11-29: "create a probe where we can test and find
+  the real limit, something like dqt button_probe {n} ... Default n to 1023 if
+  not passed"): `/dqt button_probe [n]`, n 40 to 8191 (`DQT.PROBE_MIN`,
+  `PROBE_MAX`), default 1023, out of combat only, not in the usage. It sets
+  `*macrotext1` to exactly n bytes (`DQT.ProbeText`, all ASCII): filler lines
+  `/dqt probe_fill x...` (DQT's own command, which does nothing; chosen over a
+  comment line, whose handling in macro text the pinned source does not show;
+  each at most a chat line's 255 letters), then `/dqt probe_hit ` and a ruler,
+  digits to the text's end, the line a full 255 letters where it can be (Dyre:
+  "the blank number in the last line is confusing"). The probe knows where the
+  ruler starts, so a press says "all n letters ran" for the whole ruler, "cut.
+  The client ran only K of the n letters." for a ruler cut short (K exact; "K or
+  K+1" when only "/dqt probe_hit" arrived, its space perhaps trimmed), and
+  nothing for a cut before the last line (then try a smaller n). A cut inside
+  "/dqt probe_hit" itself shows the usage line. It reports n, the length set,
+  the length read back (`GetAttribute`), and any error. That SetAttribute is in
+  `pcall`: the one exception to the no-blanket-pcall rule, a diagnostic that
+  reports its own failure (as the WTF debug commands do). While it runs, rebuilds
+  keep their text in `pendingText`, the button shows (also with Macro only), and
+  `/dqt debug` says so; `/dqt button_probe off` (or /reload) writes the targeting
+  back and runs a rebuild. When Dyre reports the limit, `BUTTON_LIMIT` changes in
+  a separate step.
+- Measured (Dyre, Forever, 2026-11-29, with the first probe build): n=100 and
+  n=256 ran whole. n=260 was stored whole (read back 260), but a press ran only
+  the first 256 or 257 bytes ("/dqt probe_hit 260" arrived without its number).
+  n=512 printed nothing. So the client keeps the whole `macrotext` but runs only
+  about the first 256 bytes, about what a macro holds: the 1023 limit and the
+  claim that the button holds about four times a macro were wrong. Then, with the
+  ruler: n=257 "ran only 256 of the 257 letters". So the limit is 256 bytes, and
+  `BUTTON_LIMIT` is 256 (Dyre, 2026-11-29: "Hotfix at 256 (the proven limit)").
+  The bug it fixes, in 1.9.0: with a long list, the client never ran the marker,
+  opener, and go-back lines (they were past byte 256), so a press found a mob
+  and did not mark it or attack, and the box listed names never searched.
+  BuildMacro keeps every fixed line within the limit and drops names (a test).
+  The button holds about as many names as the macro (2 to 4); the README,
+  listing, and tooltip say so.
 - Live first (author, 2026-11-28: "Do 1 and 2 now"): the button lists the names
   most wanted first, and each name after the first as
   `/targetexact [noexists][dead] Name` (or `/tar`), 17 letters more per name. A
@@ -778,7 +851,19 @@ Guides Viewer Forever's action bar buttons are `SecureActionButtonTemplate` with
   PLAYER_REGEN_ENABLED (`FlushTargetButton`, from `FlushTargets`). Written only
   when the text changes.
 - A Dyre's Toolkit widget (key `button`, `db.button`, mouse "always", Size 50 to
-  200%), moved apart from the box with `/dqt unlock`. Shown while DQT is on.
+  200%), moved apart from the box with `/dqt unlock`. Shown while DQT is on and
+  "Target with" is not "Macro" (then hidden out of combat, at
+  `PLAYER_REGEN_ENABLED` in combat; its key still presses it).
+- Opacity (Dyre, 2026-11-29): "Target button opacity", 0 to 100%, step 5,
+  default 80%, the widget's `opacity` size (toolkit default mark). Family rule: a
+  secure button is never unseen while it takes clicks. So it follows the
+  toolkit's bar rule (Widgets.lua, `BAR_OPACITY_VERSION` 1, `MOUSEOVER_OPACITY`
+  80): the mouse over it shows at least max(80, setting)%, and unlocked shows
+  100% (`DQT.TargetButtonAlpha`, from the widget's `onOpacity` and `onUnlock` and
+  the button's OnEnter and OnLeave). That is why 0% is allowed. `SetAlpha` is not
+  protected, so it applies in combat too. Not a toolkit bar (`LayoutButtons`):
+  that adds an in-combat opacity and an orientation flip, which one button does
+  not need.
   Without the toolkit it is made but stays hidden, and its key still presses
   it. Both keys are in the profile.
 - Its first place (author, 2026-11-28: "when I first saw it, it was in an odd
@@ -828,14 +913,18 @@ Guides Viewer Forever's action bar buttons are `SecureActionButtonTemplate` with
   it (the reason the macro could go, see "The targeting text"). `/dqt list` lists
   the names left out under the box's title; `/dqt debug` the button's state,
   letters, and text.
-- Settings: first on the page, the button's size (author: "Move and relabel
+- Settings: first on the page "Target with", then the button's size (author: "Move and relabel
   the Size and reset size button up"): "Target button size", with no Reset row
   (author, 2026-11-28: "there is a default tick at 100% that serves the same
   purpose"). The toolkit's `AddWidgetSettings` always adds a Reset row, so
   Options.lua makes the slider itself (the toolkit's variable name, the widget's
   `GetSetting`/`SetSetting("scale")`) with the toolkit's
-  `AddDefaultTick` (`SizeSliders`, as for the box). No setting or tooltip names a macro (a test checks;
-  RestedXP's own targeting macro is the one exception). Then, last on the page (author, 2026-11-28: "add them to the
+  `AddDefaultTick` (`SizeSliders`, as for the box), then "Target button opacity"
+  the same way. With only "Macro" the size, opacity, and "Press the target
+  button" key rows grey out (modify predicates, `DQT.UsesButton`), never hidden;
+  the other key rows run /dqt commands and stay live. Only "Target with" and the
+  greyed rows' tooltips name the macro (a test checks; RestedXP's own targeting
+  macro is the one other). Then, last on the page (author, 2026-11-28: "add them to the
   dialog, and put all the keybinds beneath the target button section"): heading
   "Key Bindings" with the game's row for each binding of Bindings.xml, the target
   button's first, then add, add exact, remove, clear, re-sync (Options.lua
@@ -958,7 +1047,8 @@ Guides Viewer Forever's action bar buttons are `SecureActionButtonTemplate` with
   commands, missing APIs, and mixed installs as expected failures with concise
   feedback prefixed `DQT:`.
 - Never prompt or open popups in combat. Never swallow errors with blanket
-  `pcall` handlers or replace the error handler.
+  `pcall` handlers or replace the error handler. The one exception: a diagnostic
+  that reports its own failure in chat (`/dqt button_probe`).
 - Repair saved settings on load so a damaged or older table cannot break DQT.
 - Startup is driven by Core at `PLAYER_LOGIN`; never rely on event handler
   order between files.

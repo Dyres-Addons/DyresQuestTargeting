@@ -426,6 +426,8 @@ local restoring = {Zygor = true, RestedXP = true, OpenXP = true, QuestTrail = tr
 -- to the other; and the quest both last agreed on.
 local syncFrom
 local syncedID
+-- True only while SyncFocus copies the game's focus to Questie's tracker.
+local copyingToQuestie = false
 -- With a guide chosen as the active guide (db.activeGuide), a Questie or game focus
 -- change is decided at the next rebuild, not at once: the game focuses a quest you
 -- accept when nothing else is focused (QuestUtil.CheckAutoSuperTrackQuest, from
@@ -999,6 +1001,11 @@ function DQT.HookQuestieFocus(onChange)
     for _, name in ipairs(QUESTIE_FOCUS_FUNCTIONS) do
         if type(utils) == "table" and type(utils[name]) == "function" then
             hooksecurefunc(utils, name, function()
+                -- DQT's own copy of the game's focus (SyncFocus) is not a Questie change:
+                -- the focus stays the game's, so the box says "(Focus)".
+                if copyingToQuestie then
+                    return
+                end
                 focusSource = "questie"
                 syncFrom = "questie"
                 if ChosenGuide() then
@@ -1546,6 +1553,8 @@ function DQT.SyncFocus(quest)
     DriveQuestie(quest)
     local from = syncFrom
     syncFrom = nil
+    -- Cleared here too, so an error inside Questie's FocusQuest cannot leave it set.
+    copyingToQuestie = false
     local questieID = QuestieFocus()
     local gameID = GameFocus()
     if from and DQT.db.syncFocus and DQT.db.questieFocus and DQT.HasGameFocus() then
@@ -1558,7 +1567,10 @@ function DQT.SyncFocus(quest)
         elseif from == "questie" and not questieID and gameID and gameID == syncedID then
             C_SuperTrack.SetSuperTrackedQuestID(0)
         elseif from == "game" and gameID and gameID ~= questieID and type(utils.FocusQuest) == "function" then
-            if utils:FocusQuest(gameID) then
+            copyingToQuestie = true
+            local focused = utils:FocusQuest(gameID)
+            copyingToQuestie = false
+            if focused then
                 QuestieNotes()
             end
         end

@@ -38,6 +38,12 @@ local NEEDS_OXP = " Needs OpenXP 1.3.66 or earlier: greyed out until it is insta
 local NEEDS_QTR = " Needs QuestTrail: greyed out until it is installed and on."
 -- Author, 2026-11-28: the heading only; the box keeps its name elsewhere.
 local BOX_HEADING = "Target Box"
+local NOT_WITH_MACRO = " Greyed out when you target with the macro only."
+-- How many names the macro (255 letters) and the button (256) hold, measured with
+-- real quest names and the default markers (tests/run.lua, "capacity"): 2 to 4,
+-- usually 3, the same for both. Not in the UI (Dyre, 2026-11-29: no capacity claims
+-- there until this is sorted out); the capacity test checks it.
+DQT.MACRO_TARGETS_ESTIMATE = 3
 
 -- Harmful and fast enough to open with. Without the spell APIs, every spell
 -- counts, as before; a value that may be secret never counts.
@@ -190,11 +196,13 @@ end
 local SIZE_LABELS = {scale = "Size", width = "Width", height = "Height", opacity = "Opacity"}
 local PERCENT_SIZES = {scale = true, opacity = true}
 
+-- Returns the sliders' initializers by size name.
 local function SizeSliders(widget, labels, tooltips)
+    local made = {}
     local dyre = type(widget) == "table" and widget.dyre
     if type(dyre) ~= "table" or type(dyre.sizes) ~= "table" or type(Settings.CreateSlider) ~= "function"
             or type(Settings.CreateSliderOptions) ~= "function" then
-        return
+        return made
     end
     local toolkit = DQT.Toolkit()
     for _, name in ipairs(dyre.sizes.order or {}) do
@@ -218,8 +226,10 @@ local function SizeSliders(widget, labels, tooltips)
             if toolkit and type(toolkit.AddDefaultTick) == "function" then
                 toolkit.AddDefaultTick(slider, range)
             end
+            made[name] = slider
         end
     end
+    return made
 end
 
 local function Flag(variable, name, key, default, tooltip)
@@ -341,7 +351,13 @@ local function AddKeyBindings()
     end
     Heading(KEYS_HEADING)
     for _, index in ipairs(indexes) do
-        layout:AddInitializer(CreateKeybindingEntryInitializer(index))
+        local initializer = CreateKeybindingEntryInitializer(index)
+        -- The target button's row greys out with only the macro chosen; the others
+        -- run /dqt commands and stay live.
+        if GetBinding(index) == DQT.TARGET_BUTTON_BINDING then
+            Needs(initializer, DQT.UsesButton)
+        end
+        layout:AddInitializer(initializer)
     end
 end
 
@@ -360,9 +376,29 @@ function DQT.InitializeOptions()
     local toolkit = DQT.Toolkit()
     -- No on/off switch here (author, 2026-11-28: "remove the switch, it's
     -- confusing"); /dqt on and /dqt off stay.
+    -- "Target with" (Dyre, 2026-11-29: a player asked for the macro, "Fine."): first,
+    -- above the button's rows it greys out.
+    local targetWith = Proxy("DQT_TARGET_WITH", Settings.VarType.String, "Target with", "button",
+        function() return DQT.db.targetWith end,
+        function(value) DQT.SetTargetWith(value) end)
+    Dropdown(targetWith, function()
+        local container = Settings.CreateControlTextContainer()
+        for _, key in ipairs(DQT.TARGET_WITH_ORDER) do
+            container:Add(key, DQT.TARGET_WITH_LABELS[key])
+        end
+        return container:GetData()
+    end, "Target with the target button, the \"! Target (DQT)\" macro, or both. You put the macro on an action "
+        .. "bar from the Macros window (/macro).")
     -- The button's size first (author: "Move and relabel the Size and reset size
-    -- button up"), with no Reset row (SizeSliders).
-    SizeSliders(DQT.targetButton, {scale = "Target button size"}, {scale = "How big the target button is."})
+    -- button up"), with no Reset row (SizeSliders), then its opacity (Dyre,
+    -- 2026-11-29). Greyed out, not hidden, with only the macro chosen.
+    local buttonSliders = SizeSliders(DQT.targetButton,
+        {scale = "Target button size", opacity = "Target button opacity"},
+        {scale = "How big the target button is." .. NOT_WITH_MACRO,
+            opacity = "How solid the target button is. It shows at least 80% when your mouse is over it."
+                .. NOT_WITH_MACRO})
+    Needs(buttonSliders.scale, DQT.UsesButton)
+    Needs(buttonSliders.opacity, DQT.UsesButton)
     -- Author, 2026-11-28: "Mark targets"; the tooltip stays.
     Flag("DQT_MARK", "Mark targets", "mark", true,
         "Put a raid marker on the mob or NPC the target button finds, so it is easy to spot.")

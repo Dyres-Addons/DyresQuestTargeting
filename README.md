@@ -67,9 +67,9 @@ from Forever's own quest journal instead of a guide.
   objective completed. Use /dqt add if you want to keep targeting them." In
   combat the button cannot change, so it catches up when combat ends.
 
-Quest names always use the exact name. The button holds about 1023 letters,
-about four times what the old macro held; `/dqt list` says which names did not
-fit.
+Quest names always use the exact name. The button runs only its first 256
+letters (measured in the game), so it holds about 3 names, the same as a
+macro; `/dqt list` says which names did not fit.
 
 ## What it does with what it finds
 
@@ -125,8 +125,10 @@ combat (the button then updates after combat).
 ## The target button
 
 The target button is how DQT targets: it clears your target, looks for each
-name, and marks what it finds. It holds about 1023 letters, so it has room for
-many names.
+name, and marks what it finds. The game runs only the first 256 letters of its
+text, so it holds about 3 names (2 to 4), as many as a macro. DQT keeps the
+marking, the "On a mob, also" line, and the go-back line inside that, and
+leaves out the least wanted names instead.
 
 It picks a live mob over a corpse. It looks for your
 most wanted name first, and each name after it only while you have no target
@@ -142,8 +144,10 @@ picks the nearest one.
   page, or under Options > Key Bindings > Dyre's AddOns ("Press the target
   button"). The button shows the key, and so does its tooltip.
 - Or click it. It is its own frame: move it with `/dqt unlock`, apart from the
-  Target Box. **Target button size** is at the top of the settings page;
-  the gold tick marks its 100% default.
+  Target Box. **Target button size** and **Target button opacity** are at the
+  top of the settings page; the gold ticks mark their defaults, 100% and 80%.
+  At any opacity, even 0%, the button shows at least 80% while your mouse is
+  over it, and fully while frames are unlocked, so you never click it unseen.
 - A controller presses it through its key binding, so you don't need an
   action bar slot. You can't put it on an action bar, and a macro cannot click
   it (`/click` does not press AddOn buttons).
@@ -155,14 +159,21 @@ picks the nearest one.
 Names that do not fit on the button show in the Target Box, greyed, under
 **Not targeted (no room)**. `/dqt list` uses the same title.
 
-**The old macro is gone.** DQT used to keep a macro, "! Target (DQT)". The
-target button replaces it: a controller can press the button through its key,
-and I played with the button alone for hours before making the switch. At your
-first login after the update, DQT deletes its own old macro once, out of combat
-(also the account macro, if that character used the account-wide option), and
-says so in chat: "DQT: The "! Target (DQT)" macro is gone, so press the target
-button or its key instead." If you had no such macro, it says nothing. It
-deletes only a macro with that exact name, so your other macros stay.
+**Target with: the button, a macro, or both.** The first setting on the page
+picks how DQT targets. **Button** is the default. **Macro** keeps a character
+macro, "! Target (DQT)", that you put on an action bar from the Macros window
+(`/macro`); **Both** keeps the button and the macro. A macro holds 255 letters
+and the button runs 256, so each fits about 3 names (2 to 4, with real quest
+names and the default markers). The macro looks for the same names in the same order, most wanted first, live mobs
+first. With only the macro, the button hides, its size, opacity, and key rows
+grey out, and the Target Box and `/dqt list` show what fits in the macro. The
+other key bindings keep working. Switching back to the button deletes the
+macro, by its exact name. Like the button, the macro changes only out of combat.
+
+The macro was gone in 1.9.0. At your first login on 1.9.0 or later, DQT deleted
+its own old macro once and said so in chat; a macro you make by picking Macro
+afterwards is never deleted that way. Everyone starts on the button, even if
+you used the macro before 1.9.0.
 
 ## The Target Box
 

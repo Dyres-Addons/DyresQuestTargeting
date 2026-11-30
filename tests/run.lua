@@ -82,6 +82,8 @@ local function questieDB(data, contract)
     }
 end
 
+local WIDE = 2047
+
 local function fixture(options)
     options = options or {}
     local state = {frames = {}, messages = {}, now = 100, combat = false, secrets = {}, settings = {},
@@ -120,7 +122,20 @@ local function fixture(options)
     env.GetNumBindings = function() return #state.bindingList end
     env.GetBinding = function(index) return state.bindingList[index] end
     if not options.noKeybindRow then
-        env.CreateKeybindingEntryInitializer = function(index) return {bindingIndex = index} end
+        env.CreateKeybindingEntryInitializer = function(index)
+            local object = {bindingIndex = index}
+            function object:AddModifyPredicate(func)
+                self.predicates = self.predicates or {}
+                self.predicates[#self.predicates + 1] = func
+            end
+            function object:Enabled()
+                for _, func in ipairs(self.predicates or {}) do
+                    if not func() then return false end
+                end
+                return true
+            end
+            return object
+        end
     end
     env.issecretvalue = function(value) return state.secrets[value] == true end
     env.C_Timer = {After = function(seconds, callback)
@@ -748,6 +763,12 @@ local function fixture(options)
         chunk(ADDON, namespace)
     end
     state.dqt, state.env = namespace, env
+    -- The client runs only 256 bytes of the button's text (DQT.BUTTON_LIMIT, measured).
+    -- Tests about which names and in what order, with more names than that holds,
+    -- set a wider limit (WIDE): the order logic does not depend on the limit.
+    if options.buttonLimit then
+        namespace.BUTTON_LIMIT = options.buttonLimit
+    end
     -- Most tests look at an open hit list; options.realDefaults keeps DQT's own
     -- default (the hit list starts folded).
     local saved = options.saved
@@ -1365,7 +1386,7 @@ local DB = {
 }
 
 test("with QuestieDB, item objectives target the mobs that drop the item", function()
-    local state = fixture({db = DB, focus = 101, quests = {[101] = {title = "Silk", objectives = {
+    local state = fixture({db = DB, focus = 101, buttonLimit = WIDE, quests = {[101] = {title = "Silk", objectives = {
         objective("Dire Condor slain: 0/8"), objective("Tarantula Silk: 0/6", "item")}}}})
     local body = state.macro()
     contains(body, "/cleartarget\n/targetexact Dire Condor\n/targetexact Venomous Tarantula\n"
@@ -1400,7 +1421,7 @@ test("droppers past six are left out, worst first, and UNUSED placeholders never
         npcs = {[1] = "Ghoul A", [2] = "Ghoul B", [3] = "Ghoul C", [4] = "Ghoul D", [5] = "Ghoul E",
             [6] = "Ghoul F", [7] = "Ghoul G", [8] = "Shambling Skeleton UNUSED"},
         items = {[60] = {name = "Ghoul Fang", drops = {8, 1, 2, 3, 4, 5, 6, 7}}}}
-    local state = fixture({db = db, focus = 101, quests = {[101] = {title = "Fangs", objectives = {
+    local state = fixture({db = db, focus = 101, buttonLimit = WIDE, quests = {[101] = {title = "Fangs", objectives = {
         objective("0/10 Ghoul Fang", "item")}}},
         questie = {rates = {[60] = {[1] = 1, [2] = 2, [3] = 3, [4] = 4, [5] = 5, [6] = 6, [7] = 7, [8] = 99}}}})
     local body = state.macro()
@@ -1618,18 +1639,25 @@ test("target button: a named secure button holds the targeting lines", function(
     equal(button:GetAttribute("type"), "macro")
     equal(button:GetAttribute("useOnKeyDown"), false, "acts on the release, as its binding")
     equal(button.shown, true, "shown by default, with Dyre's Toolkit")
+    -- 1.9.0's bug (fixed at the measured 256 bytes, Dyre, 2026-11-29): with a long
+    -- list, the client never ran the marker, opener, and go-back lines.
+    equal(state.dqt.BUTTON_LIMIT, 256, "what the client runs")
+    state.settings.DQT_OPENER:SetValue(state.dqt.OPENER_ATTACK)
     local names = longHitList(state)
     local text = button:GetAttribute("*macrotext1")
+    equal(#text <= 256, true, "within what the client runs: " .. #text)
     equal(text:sub(1, 13), "/cleartarget\n")
-    equal(text:sub(-24), "/targetlasttarget [dead]", "the same go-back line last")
-    contains(text, "/tm [harm,nodead] !8")
-    for index, name in ipairs(names) do
-        -- The newest is the most wanted: first, with no condition.
-        local condition = index < #names and "[noexists][dead] " or ""
-        contains(text, "/targetexact " .. condition .. name .. "\n", "every name fits on the button")
-    end
-    equal(#text <= 1023, true)
-    equal(#state.dqt.current.dropped, 0, "nothing left out")
+    equal(text:sub(-24), "/targetlasttarget [dead]", "the go-back line last, so it runs")
+    contains(text, "\n/tm [harm,nodead] !8; [exists,noharm,nodead] !4\n", "the marker line runs")
+    contains(text, "\n/startattack [harm,nodead]\n", "the opener runs")
+    -- The newest is the most wanted: first, with no condition; the least wanted are left out.
+    contains(text, "/cleartarget\n/targetexact " .. names[#names] .. "\n")
+    contains(text, "/targetexact [noexists][dead] " .. names[#names - 1] .. "\n")
+    lacks(text, names[1], "the least wanted name is left out")
+    local kept, dropped = #state.dqt.current.kept, #state.dqt.current.dropped
+    equal(kept + dropped, #names)
+    equal(kept >= 2 and kept <= 4, true, "kept " .. kept)
+    equal(state.dqt.current.dropped[1].name, names[#names - kept], "left out least wanted first")
 end)
 
 test("target button: in combat its text and its showing wait for the end of combat", function()
@@ -1673,7 +1701,7 @@ test("target button: it shows its key, on the button and in its tooltip", functi
     contains(tip.lines[#tip.lines], "No key bound. Set one in DQT's settings")
 end)
 
-test("settings: the button's size leads the page; nothing about a macro; every key binding is last", function()
+test("settings: Target with, then the button's size and opacity lead the page; every key binding is last", function()
     local state = fixture()
     local list = state.registered.initializers
     local keys
@@ -1688,20 +1716,26 @@ test("settings: the button's size leads the page; nothing about a macro; every k
     for _, object in ipairs(list) do
         local text = (object.setting and (object.setting.name .. " " .. tostring(object.tooltip)) or "")
             .. " " .. tostring(object.header) .. " " .. tostring(object.button)
-        equal(text:lower():find("macro") == nil or text:find("RestedXP's own targeting macro") ~= nil, true,
-            "no setting or tooltip names the macro: " .. text)
+        local named = text:find("RestedXP's own targeting macro") ~= nil or (object.setting
+            and object.setting.variable == "DQT_TARGET_WITH") or text:find("target with the macro only") ~= nil
+        equal(text:lower():find("macro") == nil or named, true,
+            "only Target with names the macro: " .. text)
     end
     for _, object in ipairs(list) do
         local variable = object.setting and object.setting.variable
         equal(variable ~= "DQT_TARGET_MODE" and variable ~= "DQT_ACCOUNT_MACRO", true, "no macro setting")
     end
-    equal(list[1].setting.name, "Target button size")
-    equal(list[1].setting.variable, "DYRE_DYRESQUESTTARGETING_BUTTON_SCALE", "the toolkit's variable name")
-    equal(list[1].setting.default, 100, "the default tick at 100%")
-    list[1].setting:SetValue(150)
+    equal(list[1].setting.name, "Target with")
+    equal(list[1].setting.variable, "DQT_TARGET_WITH")
+    equal(list[2].setting.name, "Target button size")
+    equal(list[2].setting.variable, "DYRE_DYRESQUESTTARGETING_BUTTON_SCALE", "the toolkit's variable name")
+    equal(list[2].setting.default, 100, "the default tick at 100%")
+    list[2].setting:SetValue(150)
     equal(state.dqt.targetButton:GetSetting("scale"), 150, "the slider sizes the button")
-    equal(list[2].setting.variable, "DQT_MARK", "no Reset row: then what the button does")
-    equal(list[2].setting.name, "Mark targets")
+    equal(list[3].setting.name, "Target button opacity")
+    equal(list[3].setting.variable, "DYRE_DYRESQUESTTARGETING_BUTTON_OPACITY")
+    equal(list[4].setting.variable, "DQT_MARK", "no Reset row: then what the button does")
+    equal(list[4].setting.name, "Mark targets")
     local off = fixture({saved = {enabled = false}})
     equal(off.said("DQT: Off: targeting does not change. /dqt on turns it back on."), true,
         "off at login: chat says how to turn it back on")
@@ -1817,7 +1851,7 @@ test("old macro: DQT's macros are deleted once, by exact name, with one chat lin
     equal(state.character[2].name, "! Target (DQT) 2", "only the exact names")
     equal(state.account[1].body, "/say account", "the account macro is left alone without the account option")
     equal(state.said("DQT: The \"! Target (DQT)\" macro is gone, so press the target button or its key "
-        .. "instead."), true)
+        .. "instead. To get it back, pick Macro under \"Target with\" in /dqt."), true)
     equal(state.env.DyresQuestTargetingDB.oldMacroRemoved, true)
     -- Once: a macro of that name made later is the player's own.
     state.clear()
@@ -2461,7 +2495,9 @@ test("box: clicks pass through all but the buttons, the header, and the section 
 end)
 
 test("box: the header, then the targets most wanted first, with a rate column", function()
+    SILK_RATES.buttonLimit = WIDE
     local state = fixture(SILK_RATES)
+    SILK_RATES.buttonLimit = nil
     state.settings.DQT_SMART_ORDER:SetValue(false)
     local lines = boxLines(state)
     equal(lines[1], "Silk (Focus)")
@@ -2678,7 +2714,7 @@ test("box: box size and text size are independent; a long list is cut with \"+N 
     for index = 1, 10 do
         saved.added[index] = {name = "Mob " .. index, exact = false}
     end
-    local state = fixture({quests = TWO_QUESTS, focus = 2, saved = saved})
+    local state = fixture({quests = TWO_QUESTS, focus = 2, saved = saved, buttonLimit = WIDE})
     local box = state.dqt.box
     local lines = boxLines(state)
     equal(lines[1], "Wolves (Focus)")
@@ -3163,7 +3199,8 @@ test("order: a name left out of the macro can be dragged up into the targets", f
     for index = 1, 20 do
         added[#added + 1] = {name = string.format("Very Long Hit List Name For Number %02d", index)}
     end
-    local state = fixture({db = db, focus = 301, quests = CURSED_CREW, saved = {added = added,
+    -- A limit where the hit list leaves room for some of the quest's targets.
+    local state = fixture({db = db, focus = 301, quests = CURSED_CREW, buttonLimit = 1023, saved = {added = added,
         box = {height = 600}, startHitListFolded = true}})
     local left = state.dqt.current.dropped
     equal(#left > 0, true, "the button is full")
@@ -3496,7 +3533,7 @@ local ZYGOR_STICKY = zstep(9, {zgoal({action = "kill", target = "Gnoll Runt"}),
     zgoal({action = "kill", target = "Sticky Boar"})})
 
 test("zygor: the step's open goals and its sticky steps become /targetexact lines, the sticky step's first goal last", function()
-    local state = fixture({quests = TWO_QUESTS, questie = {focus = 1},
+    local state = fixture({quests = TWO_QUESTS, questie = {focus = 1}, buttonLimit = WIDE,
         zygor = {step = zygorStepThree(), stickies = {ZYGOR_STICKY}}})
     local body = state.macro()
     inOrder(body, {"Forest Spider", "Timber Wolf", "Young Wolf", "Marshal McBride", "Sticky Boar", "Gnoll Runt"})
@@ -3623,14 +3660,14 @@ local RXP_SPAWNS = {[40] = {name = "Gnoll Runt", at = {10, 20}, zone = 141, far 
 
 test("guides: in smart mode a guide step's rare mobs come first; off, the guide's order", function()
     local rare = {quests = RXP_DB.quests, items = RXP_DB.items, npcs = RXP_DB.npcs, ranks = {[42] = 4}}
-    local state = fixture({quests = TWO_QUESTS, questie = {focus = 1}, db = rare,
+    local state = fixture({quests = TWO_QUESTS, questie = {focus = 1}, db = rare, buttonLimit = WIDE,
         rxp = {steps = {rstep(1, {{mobs = {"Sticky Spider"}}}), rstep(3, {{questId = 2}, {mobs = {"Gnoll Runt"}},
             {targets = {"Zenn Foulhoof"}}})}}})
     inOrder(state.macro(), {"Gnoll Runt", "Sticky Spider", "Zenn Foulhoof"})
     state.settings.DQT_SMART_ORDER:SetValue(false)
     inOrder(state.macro(), {"Zenn Foulhoof", "Gnoll Runt", "Sticky Spider"})
     local zygor = fixture({quests = TWO_QUESTS, questie = {focus = 1}, zygor = {step = zygorStepThree()},
-        db = {quests = {}, items = {}, npcs = {[69] = "Timber Wolf"}, ranks = {[69] = 4}}})
+        buttonLimit = WIDE, db = {quests = {}, items = {}, npcs = {[69] = "Timber Wolf"}, ranks = {[69] = 4}}})
     inOrder(zygor.macro(), {"Forest Spider", "Young Wolf", "Gnoll Runt", "Marshal McBride", "Timber Wolf"})
 end)
 
@@ -3641,7 +3678,7 @@ end
 
 test("rxp: the active steps' tags become /targetexact lines, the sticky steps last (most wanted)", function()
     local sticky = rstep(1, {{mobs = {"Sticky Spider", "Gnoll Runt"}}})
-    local state = fixture({quests = TWO_QUESTS, questie = {focus = 1}, db = RXP_DB,
+    local state = fixture({quests = TWO_QUESTS, questie = {focus = 1}, db = RXP_DB, buttonLimit = WIDE,
         rxp = {steps = {sticky, rxpStepThree()}}})
     inOrder(state.macro(), {"Zenn Foulhoof", "Name From ID", "Rare Boar", "Sticky Spider", "Gnoll Runt"})
     local _, count = state.macro():gsub("Gnoll Runt", "")
@@ -4585,6 +4622,387 @@ test("zygor: TomTom needs its switch, TomTom, and Questie", function()
     bare.zygorStep(zstep(4, {zkill("Murloc Forager", 41)}))
     bare.advance()
     contains(bare.macro(), "/targetexact Murloc Forager", "no Questie: the macro still follows")
+end)
+
+test("with sync on, a focus from the game's journal says (Focus), not (Questie), also with a guide chosen", function()
+    -- Dyre, 1.9.0: "it says questie even if I select in the in-game journal". DQT's own
+    -- copy to Questie's tracker ran its Questie hook, which took the focus as Questie's.
+    local state = fixture({quests = THREE_QUESTS, focus = 1, questie = {focus = 1, superTrack = true},
+        saved = {syncFocus = true}})
+    state.advance(3)
+    state.focus = 3
+    state.emit("SUPER_TRACKING_CHANGED")
+    state.advance()
+    equal(state.env.Questie.db.char.TrackerFocus, 3, "copied to Questie's tracker")
+    contains(state.macro(), "/targetexact Kobold")
+    contains(boxLines(state)[1], "(Focus)")
+    state.advance(5)
+    contains(boxLines(state)[1], "(Focus)", "and stays so")
+    -- RestedXP chosen as the active guide: your journal focus still wins over its step.
+    local rxp = fixture({quests = THREE_QUESTS, focus = 2, questie = {focus = 2, superTrack = true}, db = RXP_DB,
+        saved = {syncFocus = true, activeGuide = "rxp"}, rxp = {steps = {rxpStepThree()}}})
+    contains(rxp.macro(), "/targetexact Zenn Foulhoof", "RestedXP's step at login")
+    rxp.advance(3)
+    rxp.focus = 3
+    rxp.emit("SUPER_TRACKING_CHANGED")
+    rxp.advance()
+    contains(rxp.macro(), "/targetexact Kobold", "your focus wins until the guide's next step")
+    equal(rxp.env.Questie.db.char.TrackerFocus, 3)
+    contains(boxLines(rxp)[1], "(Focus)")
+    rxp.advance(5)
+    contains(boxLines(rxp)[1], "(Focus)")
+end)
+
+-- "Target with" (Dyre, 2026-11-29): real quest mob names, as a player's hit list.
+local TYPICAL_NAMES = {"Moonstalker Runt", "Rabid Thistle Bear", "Darkshore Thresher", "Blackwood Pathfinder",
+    "Greymist Coastrunner", "Moonstalker Sire", "Blackwood Windtalker", "Encrusted Tide Crawler"}
+local SHORT_NAMES = {"Mangy Wolf", "Timber Wolf", "Kobold Vermin", "Defias Thug", "Young Wolf", "Gnoll Runt",
+    "Kobold Worker", "Forest Spider"}
+
+local function addAll(state, names)
+    for _, name in ipairs(names) do
+        state.slash("add_exact " .. name)
+    end
+end
+
+local function initializerFor(state, variable)
+    for _, object in ipairs(state.registered.initializers) do
+        if object.setting and object.setting.variable == variable then
+            return object
+        end
+    end
+end
+
+local function bindingRow(state, action)
+    for _, object in ipairs(state.registered.initializers) do
+        if object.bindingIndex and state.bindingList[object.bindingIndex] == action then
+            return object
+        end
+    end
+end
+
+test("capacity: the macro (255) and the button (256) each hold 2 to 4 real quest names", function()
+    local state = fixture()
+    local function count(names, opener, limit)
+        local targets = {}
+        for round = 0, 2 do
+            for _, name in ipairs(names) do
+                targets[#targets + 1] = {name = round > 0 and (name .. " " .. round) or name, exact = true}
+            end
+        end
+        local settings = {mark = true, mobMarker = 8, npcMarker = 4, opener = opener}
+        local built = state.dqt.BuildMacro(targets, settings, limit)
+        equal(#built.body <= limit, true, "within the limit")
+        return #built.kept
+    end
+    local none, attack, long = state.dqt.OPENER_NONE, state.dqt.OPENER_ATTACK, string.rep("x", 40)
+    equal(count(TYPICAL_NAMES, none, 255), 3, "typical names, default markers, no opener")
+    equal(count(TYPICAL_NAMES, attack, 255), 3)
+    equal(count(TYPICAL_NAMES, long, 255), 2, "a 40-letter spell opener")
+    equal(count(SHORT_NAMES, none, 255), 4, "short names")
+    equal(count(SHORT_NAMES, long, 255), 2)
+    equal(state.dqt.MACRO_TARGETS_ESTIMATE, 3, "the measured estimate")
+    -- The button, at the measured 256: the same counts.
+    local limit = state.dqt.BUTTON_LIMIT
+    equal(count(TYPICAL_NAMES, none, limit), 3)
+    equal(count(TYPICAL_NAMES, attack, limit), 3)
+    equal(count(TYPICAL_NAMES, long, limit), 2)
+    equal(count(SHORT_NAMES, none, limit), 4)
+    equal(count(SHORT_NAMES, long, limit), 2)
+end)
+
+test("target with: Button is the default; a choice saved before 1.9.0 does not come back", function()
+    local state = fixture({saved = {targetMode = "macro"}, quests = CONDOR_QUEST, focus = 101})
+    local db = state.env.DyresQuestTargetingDB
+    equal(db.targetWith, "button")
+    equal(db.targetMode, nil)
+    equal(#state.character, 0, "no macro")
+    equal(state.env.DyresQuestTargetingButton.shown, true)
+    equal(state.settings.DQT_TARGET_WITH:GetValue(), "button")
+    local tip = initializerFor(state, "DQT_TARGET_WITH").tooltip
+    equal(tip, "Target with the target button, the \"! Target (DQT)\" macro, or both. You put the macro on an "
+        .. "action bar from the Macros window (/macro).", "no capacity claim")
+    local labels = state.dqt.TARGET_WITH_LABELS
+    equal(labels.button .. "," .. labels.macro .. "," .. labels.both, "Button,Macro,Both", "plain labels")
+    local macro = fixture({saved = {targetWith = "macro"}})
+    equal(macro.said("DQT:   Ready. Press the \"! Target (DQT)\" macro; /dqt list shows what it targets, /dqt opens "
+        .. "the settings."), true, "the login line names the macro")
+    local broken = fixture({saved = {targetWith = "both please"}})
+    equal(broken.env.DyresQuestTargetingDB.targetWith, "button", "repaired on load")
+end)
+
+test("target with: Macro writes the macro, hides the button, and lists only what fits", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101})
+    addAll(state, TYPICAL_NAMES)
+    local button = state.env.DyresQuestTargetingButton
+    equal(#state.dqt.current.kept, 3, "the button (256) holds 3 of them")
+    state.clear()
+    state.settings.DQT_TARGET_WITH:SetValue("macro")
+    equal(#state.character, 1)
+    local macro = state.character[1]
+    equal(macro.name, MACRO)
+    equal(macro.icon, 132177)
+    equal(#macro.body <= 255, true)
+    equal(macro.body, state.buttonText(), "the button's key does what the macro does")
+    contains(macro.body, "/targetexact [noexists][dead] ", "live first, as the button")
+    equal(#state.dqt.current.kept, 3, "3 of the names fit")
+    equal(state.said("DQT: Made the macro \"! Target (DQT)\". Put it on an action bar from the Macros window "
+        .. "(/macro)."), true)
+    equal(button.shown, false, "the button hides")
+    -- The box and /dqt list show the macro's limit.
+    local lines = table.concat(boxLines(state), "\n")
+    contains(lines, state.dqt.LEFT_OUT_TITLE)
+    state.clear()
+    state.slash("list")
+    equal(state.said("DQT: The macro looks for, most wanted first:"), true)
+    equal(state.said("DQT: " .. state.dqt.LEFT_OUT_TITLE .. ":"), true)
+    -- The button's rows grey out, never hidden; the other key rows stay live.
+    equal(initializerFor(state, "DYRE_DYRESQUESTTARGETING_BUTTON_SCALE"):Enabled(), false)
+    equal(initializerFor(state, "DYRE_DYRESQUESTTARGETING_BUTTON_OPACITY"):Enabled(), false)
+    equal(bindingRow(state, BUTTON_BINDING):Enabled(), false)
+    for _, action in ipairs({"DQT_ADD_TARGET", "DQT_ADD_TARGET_EXACT", "DQT_REMOVE_TARGET", "DQT_CLEAR_HIT_LIST",
+            "DQT_RESYNC"}) do
+        equal(bindingRow(state, action):Enabled(), true, action)
+    end
+    -- Progress rewrites it; an unchanged text is not written again.
+    local writes = state.writes
+    state.slash("list")
+    equal(state.writes, writes, "written only when the text changes")
+    state.slash("remove Encrusted Tide Crawler")
+    equal(state.writes, writes + 1)
+    lacks(state.character[1].body, "Encrusted")
+    equal(#state.character, 1, "one macro")
+end)
+
+test("target with: Both keeps the button and writes the macro, each with about the same names", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101})
+    addAll(state, TYPICAL_NAMES)
+    state.settings.DQT_TARGET_WITH:SetValue("both")
+    equal(state.env.DyresQuestTargetingButton.shown, true)
+    equal(#state.dqt.current.kept, 3, "the box and the list show the button's")
+    local _, buttonLines = state.buttonText():gsub("\n/target", "")
+    local _, macroLines = state.character[1].body:gsub("\n/target", "")
+    equal(macroLines <= buttonLines and macroLines >= buttonLines - 1, true, "about the same")
+    equal(#state.character[1].body <= 255, true)
+    equal(#state.buttonText() <= 256, true)
+    contains(state.character[1].body, "/targetexact Encrusted Tide Crawler", "the most wanted name first")
+    equal(initializerFor(state, "DYRE_DYRESQUESTTARGETING_BUTTON_SCALE"):Enabled(), true)
+    equal(bindingRow(state, BUTTON_BINDING):Enabled(), true)
+    equal(state.dqt.AfterCombatText(), " The target button and the macro update after combat.")
+end)
+
+test("target with: back to Button deletes our macro by exact name, out of combat", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101,
+        characterMacros = {{name = "! Target (DQT) 2", body = "/say mine"}}})
+    state.settings.DQT_TARGET_WITH:SetValue("macro")
+    equal(#state.character, 2)
+    state.clear()
+    state.combat = true
+    state.settings.DQT_TARGET_WITH:SetValue("button")
+    equal(#state.character, 2, "macros change only out of combat")
+    equal(state.dqt.TargetsPending(), true)
+    state.combat = false
+    state.emit("PLAYER_REGEN_ENABLED")
+    equal(#state.character, 1)
+    equal(state.character[1].name, "! Target (DQT) 2", "only the exact name")
+    equal(state.said("DQT: Deleted the \"! Target (DQT)\" macro: the target button does the targeting now."), true)
+    equal(state.env.DyresQuestTargetingButton.shown, true, "the button is back")
+    -- Button at login deletes nothing: a macro of that name made then is the player's.
+    state.character[2] = {name = MACRO, body = "/say mine now"}
+    state.slash("add Wolf")
+    equal(#state.character, 2, "kept")
+end)
+
+test("target with: in combat, Macro waits; the button hides when combat ends", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101})
+    local button = state.env.DyresQuestTargetingButton
+    state.combat = true
+    state.settings.DQT_TARGET_WITH:SetValue("macro")
+    equal(#state.character, 0)
+    equal(button.shown, true, "nothing secure changes in combat")
+    state.clear()
+    state.slash("add Wolf")
+    equal(state.said("The macro updates after combat."), true)
+    state.combat = false
+    state.emit("PLAYER_REGEN_ENABLED")
+    equal(#state.character, 1)
+    contains(state.character[1].body, "/tar Wolf")
+    equal(button.shown, false)
+end)
+
+test("target with: the one-time delete of the old macro never takes one made by choosing Macro", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101})
+    state.settings.DQT_TARGET_WITH:SetValue("macro")
+    local db = state.env.DyresQuestTargetingDB
+    equal(db.oldMacroRemoved, true)
+    -- /reload: the macro stays, and nothing says it is gone.
+    local again = fixture({saved = db, characterMacros = state.character, quests = CONDOR_QUEST, focus = 101})
+    equal(#again.character, 1)
+    equal(again.said("macro is gone"), false)
+    -- A character that never ran the delete, given Macro by a profile copy: kept too.
+    local copied = fixture({saved = {targetWith = "macro"}, quests = CONDOR_QUEST, focus = 101,
+        characterMacros = {{name = MACRO, body = "/cleartarget"}}})
+    equal(#copied.character, 1)
+    contains(copied.character[1].body, "Dire Condor", "now DQT's macro again")
+    equal(copied.said("macro is gone"), false)
+    equal(copied.env.DyresQuestTargetingDB.oldMacroRemoved, true)
+end)
+
+test("target button opacity: 80% by default, at least 80% under the mouse, fully shown while unlocked", function()
+    local state = fixture()
+    local button = state.env.DyresQuestTargetingButton
+    local setting = state.settings.DYRE_DYRESQUESTTARGETING_BUTTON_OPACITY
+    state.env.GameTooltip = {SetOwner = function() end, SetText = function() end, AddLine = function() end,
+        Show = function() end, Hide = function() end}
+    equal(setting.default, 80, "the gold default mark")
+    equal(button.alpha, 0.8)
+    setting:SetValue(0)
+    equal(button.alpha, 0, "0% is allowed")
+    button.scripts.OnEnter(button)
+    equal(button.alpha, 0.8, "never clicked unseen")
+    button.scripts.OnLeave(button)
+    equal(button.alpha, 0)
+    setting:SetValue(95)
+    button.scripts.OnEnter(button)
+    equal(button.alpha, 0.95, "the setting, when higher")
+    button.scripts.OnLeave(button)
+    setting:SetValue(20)
+    state.toolkit.Unlock()
+    equal(button.alpha, 1, "unlocked: fully shown")
+    state.toolkit.Lock()
+    equal(button.alpha, 0.2)
+    state.combat = true
+    setting:SetValue(40)
+    equal(button.alpha, 0.4, "SetAlpha is fine in combat")
+end)
+
+-- /dqt button_probe (Dyre, 2026-11-29): finds the button's real text limit in client.
+local function probeLines(text)
+    local lines = {}
+    for line in (text .. "\n"):gmatch("(.-)\n") do lines[#lines + 1] = line end
+    return lines
+end
+
+test("button probe: exactly n letters, filler DQT ignores, and a ruler on the last line", function()
+    local state = fixture()
+    for _, n in ipairs({40, 41, 55, 56, 255, 256, 257, 260, 270, 271, 272, 273, 510, 511, 1023, 1024, 2047,
+            2048, 4095, 4096, 8191}) do
+        local text, ruler, start = state.dqt.ProbeText(n)
+        equal(#text, n, "exactly " .. n)
+        local lines = probeLines(text)
+        equal(lines[#lines], "/dqt probe_hit " .. ruler, "the ruler line last")
+        equal(text:sub(start), ruler, "the ruler runs to the end")
+        equal(ruler:find("^[0-9]+$") ~= nil, true)
+        equal(#lines[#lines] <= 255, true)
+        for index = 1, #lines - 1 do
+            equal(#lines[index] <= 255, true, "a chat line's limit")
+            equal(lines[index]:find("^/dqt probe_fill") ~= nil, true, "filler: " .. lines[index])
+        end
+    end
+    equal(#state.dqt.ProbeText(255), 255)
+    equal(probeLines(state.dqt.ProbeText(255))[2], nil, "up to 255 letters, one line")
+    -- The filler does nothing.
+    state.clear()
+    state.slash("probe_fill xxxx")
+    equal(#state.messages, 0, "silent")
+    state.slash("probe_hit 123")
+    contains(state.last(), "no probe is running", "a press after off or /reload")
+end)
+
+-- What a press prints when the client runs only the first `ran` letters.
+local function pressProbe(state, ran)
+    local text = state.buttonText():sub(1, ran)
+    local lines = probeLines(text)
+    local last = lines[#lines]
+    state.clear()
+    if last:find("^/dqt probe_hit") then
+        state.slash((last:gsub("^/dqt ", "")))
+    end
+    return state.messages[#state.messages]
+end
+
+test("button probe: a press says all letters ran, or exactly how many did", function()
+    local state = fixture()
+    state.slash("button_probe 260")
+    equal(pressProbe(state, 260), "DQT: button probe: all 260 letters ran.")
+    -- Dyre's client: only the first 256 letters ran.
+    equal(pressProbe(state, 256), "DQT: button probe: cut. The client ran only 256 of the 260 letters.")
+    equal(pressProbe(state, 33), "DQT: button probe: cut. The client ran only 33 of the 260 letters.")
+    -- "/dqt probe_hit" alone: its space may have been trimmed.
+    local _, _, start = state.dqt.ProbeText(260)
+    equal(pressProbe(state, start - 1), "DQT: button probe: cut. The client ran only " .. (start - 2) .. " or "
+        .. (start - 1) .. " of the 260 letters.")
+    equal(pressProbe(state, start - 2), "DQT: button probe: cut. The client ran only " .. (start - 2) .. " or "
+        .. (start - 1) .. " of the 260 letters.")
+    state.slash("button_probe 512")
+    equal(pressProbe(state, 300), "DQT: button probe: cut. The client ran only 300 of the 512 letters.")
+    equal(pressProbe(state, 256), nil, "a cut before the last line prints nothing")
+    state.slash("button_probe 100")
+    equal(pressProbe(state, 100), "DQT: button probe: all 100 letters ran.")
+    state.clear()
+    state.slash("probe_hit 99x")
+    contains(state.last(), "the last line arrived changed")
+end)
+
+test("button probe: default 1023, read back, refusals, and combat", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101})
+    local before = state.buttonText()
+    state.clear()
+    state.slash("button_probe")
+    equal(#state.buttonText(), 1023)
+    equal(state.said("DQT: button probe: asked 1023, set 1023, read back 1023."), true)
+    equal(state.said("Press the target button now: chat says whether all 1023 letters ran"), true)
+    state.slash("button_probe 2048")
+    equal(#state.buttonText(), 2048)
+    for _, bad in ipairs({"39", "8192", "abc", "12.5", "-50"}) do
+        state.clear()
+        state.slash("button_probe " .. bad)
+        equal(#state.buttonText(), 2048, "refused: " .. bad)
+        contains(state.last(), "Use /dqt button_probe [n]")
+    end
+    state.combat = true
+    state.clear()
+    state.slash("button_probe 1500")
+    equal(state.last(), "DQT: The button probe runs out of combat only. Nothing changed.")
+    state.slash("button_probe off")
+    equal(#state.buttonText(), 2048, "off waits for the end of combat too")
+    state.combat = false
+    state.slash("button_probe off")
+    equal(state.buttonText(), before, "the targeting is back")
+end)
+
+test("button probe: rebuilds wait; off writes the skipped rebuild; debug says so", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101})
+    state.slash("button_probe 1100")
+    state.slash("add Goretusk")
+    state.advance()
+    equal(#state.buttonText(), 1100, "a rebuild does not overwrite the probe")
+    state.clear()
+    state.slash("debug")
+    equal(state.said("DQT: debug button probe active: 1100 letters; /dqt button_probe off ends it."), true)
+    state.clear()
+    state.slash("button_probe off")
+    equal(state.said("DQT: Button probe off: the target button targets again."), true)
+    contains(state.buttonText(), "/cleartarget\n/tar Goretusk\n", "the skipped rebuild")
+    lacks(state.buttonText(), "probe")
+    state.clear()
+    state.slash("button_probe off")
+    equal(state.last(), "DQT: No button probe is running.")
+end)
+
+test("button probe: shows the button with Macro only, and hides it again at off", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101, saved = {targetWith = "macro"}})
+    local button = state.env.DyresQuestTargetingButton
+    equal(button.shown, false)
+    state.slash("button_probe 600")
+    equal(button.shown, true, "shown for the test")
+    state.slash("add Wolf")
+    equal(button.shown, true)
+    state.slash("button_probe off")
+    equal(button.shown, false)
+    local bare = fixture({noToolkit = true})
+    bare.slash("button_probe")
+    equal(bare.last(), "DQT: The button probe needs the target button, which needs Dyre's Toolkit.")
 end)
 
 local failed = 0

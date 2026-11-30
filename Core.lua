@@ -6,6 +6,8 @@ local addonName, DQT = ...
 -- slash conflict reporting, the hit list, refresh scheduling, and startup.
 local DEFAULT_TITLE = "Dyre's Quest Targeting"
 local READY_MESSAGE = "  Ready. Press the target button or its key; /dqt list shows what it targets, /dqt opens the settings."
+local READY_MACRO_MESSAGE = "  Ready. Press the \"! Target (DQT)\" macro; /dqt list shows what it targets, /dqt opens "
+    .. "the settings."
 local SLASH_KEY = "DYRESQUESTTARGETING"
 local PRIMARY_SLASH = "/dqt"
 local BACKUP_SLASH = "/questtargeting"
@@ -132,7 +134,7 @@ local function ReportLoaded(available)
     end
     DQT.Report(banner)
     if available then
-        DQT.Report(READY_MESSAGE)
+        DQT.Report(DQT.UsesButton() and READY_MESSAGE or READY_MACRO_MESSAGE)
     end
 end
 
@@ -145,8 +147,8 @@ local REQUIRED_NAMESPACE = {"ParseCommand", "HandleCommand", "FocusedQuest", "Ga
     "SyncFocus", "TargetOrderKey",
     "PointTomTom",
     "ReportQuestDebug", "BuildMacro",
-    "RemoveOldMacros", "FlushTargets", "CreateTargetButton", "WriteTargetButton", "PlaceTargetButton",
-    "UpdateTargetButton", "FlushTargetButton", "ReportTargetButtonDebug", "CreateBox", "UpdateBox", "InitializeOptions", "OpenSettings"}
+    "RemoveOldMacros", "WriteMacro", "FlushTargets", "CreateTargetButton", "WriteTargetButton", "PlaceTargetButton",
+    "UpdateTargetButton", "FlushTargetButton", "ReportTargetButtonDebug", "ButtonProbe", "ProbeFill", "ProbeHit", "CreateBox", "UpdateBox", "InitializeOptions", "OpenSettings"}
 -- Client APIs DQT needs; checked, never the client version. An entry
 -- with several APIs needs any one of them (Classic Era and Anniversary have
 -- the older quest log functions instead of C_QuestLog's).
@@ -401,9 +403,13 @@ function DQT.SanitizeDB(db)
     if type(db.showBox) ~= "boolean" then
         db.showBox = true
     end
-    -- 1.9.0 test builds' choice of macro or button; the button is all there is.
-    -- The button's place and size are the toolkit's.
+    -- 1.9.0 test builds' choice of macro or button. "Target with" (db.targetWith,
+    -- Dyre, 2026-11-29) is a new key, so a choice saved before 1.9.0 does not come
+    -- back: everyone starts on the button. The button's place and size are the toolkit's.
     db.targetMode, db.showButton = nil, nil
+    if not (DQT.TARGET_WITH_LABELS and DQT.TARGET_WITH_LABELS[db.targetWith]) then
+        db.targetWith = "button"
+    end
     if type(db.button) ~= "table" then
         db.button = {}
     end
@@ -518,9 +524,13 @@ function DQT.Refresh()
         return
     end
     DQT.RemoveOldMacros()
-    -- Off leaves the button's text as it is.
+    -- Off leaves the button's text and the macro as they are; a switch to the
+    -- button still deletes the macro.
     if not DQT.db.enabled then
         DQT.current = nil
+        if not DQT.UsesMacro() then
+            DQT.WriteMacro(nil)
+        end
         DQT.UpdateTargetButton()
         DQT.UpdateBox()
         return
@@ -536,11 +546,18 @@ function DQT.Refresh()
     for _, entry in ipairs(DQT.db.added) do
         targets[#targets + 1] = {name = entry.name, exact = entry.exact, source = "added"}
     end
-    -- Most wanted first, so a live unit wins over a corpse.
-    local built = DQT.BuildMacro(targets, DQT.db)
+    -- Most wanted first, so a live unit wins over a corpse. With only "Macro",
+    -- the box, /dqt list, and the button's key all hold what fits in the macro.
+    local macroOnly = not DQT.UsesButton()
+    local built = DQT.BuildMacro(targets, DQT.db, macroOnly and DQT.MACRO_LIMIT or nil)
     built.quest = quest
     DQT.current = built
     DQT.WriteTargetButton(built.body)
+    if DQT.UsesMacro() then
+        DQT.WriteMacro(macroOnly and built.body or DQT.BuildMacro(targets, DQT.db, DQT.MACRO_LIMIT).body)
+    else
+        DQT.WriteMacro(nil)
+    end
     DQT.UpdateTargetButton()
     Announce(quest, built)
     -- After the button, so a change in Questie's private code cannot stop it.
@@ -773,10 +790,11 @@ function DQT.ListTargets()
             .. "Questie's tracker." or "No quest focus on this client without Questie: the target button uses "
             .. "your hit list.")
     end
+    local targeter = DQT.UsesButton() and "The target button" or "The macro"
     if #current.kept == 0 then
-        DQT.Report("The target button targets nothing yet. /dqt add <name> adds a mob.")
+        DQT.Report(targeter .. " targets nothing yet. /dqt add <name> adds a mob.")
     else
-        DQT.Report("The target button looks for, most wanted first:")
+        DQT.Report(targeter .. " looks for, most wanted first:")
         for index = #current.kept, 1, -1 do
             DQT.Report("  " .. Describe(current.kept[index]))
         end

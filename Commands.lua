@@ -27,6 +27,11 @@ local COMMANDS = {
     lock = {handler = "Lock"},
     reset_box = {handler = "ResetBox"},
     debug = {handler = "ReportDebug", always = true},
+    -- The target button's text limit, found in client (Dyre, 2026-11-29); not in the
+    -- usage. probe_fill and probe_hit are the probe's own lines (DQT.ButtonProbe).
+    button_probe = {handler = "ButtonProbe", takesName = true},
+    probe_fill = {handler = "ProbeFill", takesName = true},
+    probe_hit = {handler = "ProbeHit", takesName = true},
 }
 
 function DQT.ParseCommand(message)
