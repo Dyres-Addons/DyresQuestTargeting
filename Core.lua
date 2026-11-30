@@ -143,7 +143,7 @@ end
 local REQUIRED_NAMESPACE = {"ParseCommand", "HandleCommand", "FocusedQuest", "GameFocusChanged", "WorldLoading",
     "WorldEntered", "HookQuestieFocus", "QuestieFocusAvailable", "HookZygor", "ZygorAvailable", "HookRxp", "RxpAvailable",
     "OxpAvailable",
-    "HookQuestTrail", "QuestTrailAvailable", "QuestAccepted", "ActiveGuide", "SelectGuide", "Resync", "ResyncAvailable",
+    "HookQuestTrail", "QuestTrailAvailable", "HookPolestar", "PolestarAvailable", "PolestarUnreadable", "QuestAccepted", "ActiveGuide", "SelectGuide", "Resync", "ResyncAvailable",
     "SyncFocus", "TargetOrderKey",
     "PointTomTom",
     "ReportQuestDebug", "BuildMacro",
@@ -186,16 +186,16 @@ end
 -- Something to follow: the game's focus, Questie's tracker focus, or a guide.
 function DQT.CanFollowQuests()
     return DQT.HasGameFocus() or DQT.QuestieFocusAvailable() or DQT.ZygorAvailable() or DQT.RxpAvailable()
-        or DQT.OxpAvailable() or DQT.QuestTrailAvailable()
+        or DQT.OxpAvailable() or DQT.QuestTrailAvailable() or DQT.PolestarAvailable()
 end
 
 -- "Active guide" (db.activeGuide, author-approved, 2026-11-14): which focus drives
 -- DQT. "recent", the most recent focus change (the default, and the only behavior before), or one
 -- AddOn: its focus or step drives DQT, and a guide's new step also focuses its quest
 -- in Questie's tracker. The settings list only those installed and on.
-DQT.ACTIVE_GUIDE_ORDER = {"recent", "questie", "rxp", "oxp", "zygor", "qtr"}
+DQT.ACTIVE_GUIDE_ORDER = {"recent", "questie", "rxp", "oxp", "zygor", "qtr", "pst"}
 DQT.ACTIVE_GUIDE_LABELS = {recent = "Most Recent Focus", questie = "Questie", rxp = "RestedXP", oxp = "OpenXP",
-    zygor = "Zygor", qtr = "QuestTrail"}
+    zygor = "Zygor", qtr = "QuestTrail", pst = "Polestar"}
 
 -- How a focus is named in chat and the box: its own name, else the game's focus.
 function DQT.ViaName(quest, gameName)
@@ -364,6 +364,10 @@ function DQT.SanitizeDB(db)
     if type(db.qtrFocus) ~= "boolean" then
         db.qtrFocus = true
     end
+    -- "Follow Polestar's current step" (Dyre, 2026-11-30): on, as the other guides.
+    if type(db.pstFocus) ~= "boolean" then
+        db.pstFocus = true
+    end
     if not DQT.ACTIVE_GUIDE_LABELS[db.activeGuide] then
         db.activeGuide = "recent"
     end
@@ -392,6 +396,10 @@ function DQT.SanitizeDB(db)
     db.opener = DQT.CheckOpener(db.opener) or DQT.OPENER_NONE
     db.mobMarker = SanitizeMarker(db.mobMarker, DQT.DEFAULT_MOB_MARKER)
     db.npcMarker = SanitizeMarker(db.npcMarker, DQT.DEFAULT_NPC_MARKER)
+    -- "Ping targets" (Dyre, 2026-11-30): off by default.
+    if type(db.ping) ~= "boolean" then
+        db.ping = false
+    end
     db.added = SanitizeAdded(db.added)
     -- "Smart targeting mode" (author-approved, default on): rare, droppers, kills.
     if type(db.smartOrder) ~= "boolean" then
@@ -751,6 +759,9 @@ function DQT.ResetAdded()
 end
 
 local OFF_TEXT = "Off: targeting does not change. /dqt on turns it back on."
+-- Polestar installed, but not a version DQT reads (said once, at login).
+local PST_UNREADABLE = "This version of Polestar shares its steps in a way DQT doesn't know, so DQT follows your "
+    .. "focused quest instead."
 
 function DQT.SetEnabled(enabled)
     DQT.db.enabled = enabled
@@ -1002,5 +1013,11 @@ events:SetScript("OnEvent", function(self, event, firstArg)
     DQT.HookZygor(DQT.RequestRefresh)
     DQT.HookRxp(DQT.RequestRefresh)
     DQT.HookQuestTrail(DQT.RequestRefresh)
+    DQT.HookPolestar(DQT.RequestRefresh)
+    -- Polestar installed but not a version DQT reads (its API.version is not 1, or
+    -- its engine changed): said once, at login.
+    if DQT.db.pstFocus and DQT.PolestarUnreadable() then
+        DQT.Report(PST_UNREADABLE)
+    end
     DQT.RequestRefresh()
 end)

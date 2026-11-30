@@ -9,7 +9,7 @@ Press the button, or its key, to find, target, and mark the nearest one (see
 [The target button](#the-target-button)). Type `/dqt` for the settings (see [Settings](#settings)).
 Everything is saved per character. Works best with **Questie** and **TomTom**;
 both are optional. It can also follow the current step of **Zygor Guides
-Viewer**, **RestedXP**, **OpenXP**, or **QuestTrail**.
+Viewer**, **RestedXP**, **OpenXP**, **QuestTrail**, or **Polestar**.
 
 It began as the one part of RestedXP's guides the author still wanted, built
 from Forever's own quest journal instead of a guide.
@@ -81,6 +81,10 @@ neither, and goes back to the target you had before.
   cannot attack). A second press leaves the mark. Both markers can be changed,
   and "Mark targets" turns marking off. In a raid, only leaders
   and assistants can mark.
+- **Pings it** (off by default): turn on "Ping targets", right under the
+  markers, and your group sees a ping on what the button found. WoW: Forever
+  only; Classic Era has no pings, so the setting is greyed out there. It takes
+  a little room on the button, so each press looks for about one name less.
 - **On a mob, also** (off by default): start attacking, or cast a spell you
   pick from your spellbook, such as Moonfire (Rank 1) to tag a mob. The list
   holds only harmful spells that cast in 1 second or less, rank by rank.
@@ -195,7 +199,7 @@ you used the macro before 1.9.0.
 A rounded box with a thin gold edge (on by default) shows what the target
 button does. Its header names your
 focused quest and how it is focused, "(Questie)", "(Zygor)", "(RestedXP)",
-"(OpenXP)", "(QuestTrail)", or "(Focus)"; under it is the objective you focused in Questie, or the guide's step. Then the names the button looks for,
+"(OpenXP)", "(QuestTrail)", "(Polestar)", or "(Focus)"; under it is the objective you focused in Questie, or the guide's step. Then the names the button looks for,
 most wanted first, with each quest item and, in its own column, the drop
 rate ("-" when Questie has no rate), the names the button has no room for, and
 your hit list. Hover over a cut-off row ("...") to read all of
@@ -236,7 +240,7 @@ off.
 `/dqt` opens the settings: Options > AddOns > Dyre's AddOns > Quest
 Targeting, beside your other Dyre's AddOns; the toolkit's minimap menu opens
 them too. The settings for other AddOns (Questie, Zygor, RestedXP, OpenXP,
-QuestTrail, TomTom) are together
+QuestTrail, Polestar, TomTom) are together
 under "Integrations". DQT needs **Dyre's Toolkit** 2.0 or later (the CurseForge app
 installs it with DQT). With an older toolkit, its settings are under Options >
 AddOns > Dyre's Quest Targeting, there is no box, the target button stays
@@ -386,6 +390,26 @@ It reads QuestTrail's own data, not a
 public API, so a QuestTrail update can stop it; DQT then follows your quest
 focus, and the target button keeps working.
 
+## With Polestar
+
+With **Polestar** installed, "Follow Polestar's current step" (under
+"Integrations") is on by default; without it, it is greyed out. DQT targets the
+mobs of the step Polestar shows: its kill goals, the mobs that drop what it
+collects, and, for a quest objective, that objective's mobs (with QuestieDB). The
+goal Polestar's arrow points at comes first. A step with no mob to fight targets
+its NPCs instead: who gives the quest, and who takes it in. Then come the mobs
+of Polestar's "While you're here" lines, after the step's own; turn that feature
+off in Polestar and they go too. A new step counts as a focus change, so the
+focus you change last wins.
+
+While Polestar's step leads, "Point TomTom at the focused quest" does nothing:
+Polestar already puts its own target on TomTom, and two arrows would fight.
+Polestar's own target button, step key, and markers are left alone.
+
+Polestar shares its step changes publicly, but the step's goals are its own
+data, so a Polestar update can stop this part. DQT then says so once at login,
+follows your quest focus, and the target button keeps working.
+
 ## Active guide
 
 By default, the focus that changed last drives the target button: Questie's tracker, the
@@ -397,7 +421,7 @@ instead:
 
 - **Most Recent Focus** (the default): as above.
 - **Questie**: your quest focus only; guide steps are ignored.
-- **Zygor**, **RestedXP**, **OpenXP**, or **QuestTrail**: that guide's current step drives the
+- **Zygor**, **RestedXP**, **OpenXP**, **QuestTrail**, or **Polestar**: that guide's current step drives the
   button, and each new step also focuses its quest in Questie's tracker. A quest
   you focus yourself, in Questie's tracker or the game's quest log, wins until the
   guide's next step. The focus Questie and the game set by themselves when you

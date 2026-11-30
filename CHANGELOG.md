@@ -3,6 +3,13 @@
 Player-facing changes for each Dyre's Quest Targeting release, newest first. The
 release builder puts the matching section at the top of each release's notes.
 
+## 1.11.0
+
+### Features
+
+- New "Ping targets" setting, right under the marker choices (off by default). Turn it on and the target button also pings the mob or NPC it finds, so your group sees where it is. The "! Target (DQT)" macro pings too. Classic Era has no pings, so there it's greyed out.
+- DQT can follow Polestar too. Turn on "Follow Polestar's current step" under "Integrations" (it's on when Polestar is installed), and the target button looks for the mobs of Polestar's current step, then the mobs of its "While you're here" lines. On a step with no mobs, it looks for the quest's NPCs. Pick "Polestar" under "Active guide" to put it in charge. While Polestar leads, DQT leaves TomTom to Polestar.
+
 ## 1.10.0
 
 ### Features

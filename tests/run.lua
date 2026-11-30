@@ -344,6 +344,48 @@ local function fixture(options)
         end
         state.qtr = ns
     end
+    -- Polestar: only the fields DQT reads, as its source names them (Polestar 0.4.3.1).
+    -- options.polestar: guide {id, title, steps = {[i] = {goals = raw goals}}}, index,
+    -- views ([i] = {goals = goal views, current}), here (While you're here lines),
+    -- along ([step .. ":" .. index] = raw goal), names ([id] = name), version.
+    if options.polestar then
+        local pst = options.polestar
+        state.pstHandlers = {}
+        state.pstFollow = 0
+        env.Polestar = {
+            API = {version = pst.version or 1},
+            On = function(message, fn)
+                state.pstHandlers[message] = state.pstHandlers[message] or {}
+                table.insert(state.pstHandlers[message], fn)
+                return {}
+            end,
+            Engine = {
+                GetGuide = function() return pst.guide end,
+                GetStepIndex = function() return pst.index end,
+                GetStepView = function(index, shared)
+                    equal(shared, true, "the shared view")
+                    return pst.views[index]
+                end,
+                StepNumber = function(index) return index end,
+                GetWhileHereList = function() return pst.here or {} end,
+                AlongGoal = function(step, index) return (pst.along or {})[step .. ":" .. index] end,
+            },
+            Names = {Npc = function(id) return (pst.names or {})[id] end},
+            Nav = {API = {Follow = function() state.pstFollow = state.pstFollow + 1 end}},
+        }
+        state.pst = pst
+        function state.pstFire(message, ...)
+            for _, fn in ipairs(state.pstHandlers[message] or {}) do fn(...) end
+        end
+        -- As a step change in Polestar: STEP_CHANGED, then WAYPOINT_CHANGED (twice, as
+        -- found in client).
+        function state.pstStep(index)
+            pst.index = index
+            state.pstFire("STEP_CHANGED", index)
+            state.pstFire("WAYPOINT_CHANGED", {})
+            state.pstFire("WAYPOINT_CHANGED", {})
+        end
+    end
     -- Zygor Guides Viewer: only the fields DQT reads, as its source names
     -- them (a paid AddOn: none of its code is here). options.zygor.step and
     -- .stickies are the shown steps; options.zygor.noMessages leaves out
@@ -1161,7 +1203,7 @@ test("every integration setting sits under the Integrations heading; none says e
         if object.header == "Integrations" then heading = index end
     end
     local INTEGRATIONS = {"DQT_QUESTIE_FOCUS", "DQT_ZYGOR_FOCUS", "DQT_RXP_FOCUS", "DQT_OXP_FOCUS", "DQT_QTR_FOCUS",
-        "DQT_ACTIVE_GUIDE",
+        "DQT_PST_FOCUS", "DQT_ACTIVE_GUIDE",
         "DQT_SYNC_FOCUS", "DQT_TOMTOM"}
     for offset, variable in ipairs(INTEGRATIONS) do
         equal(list[heading + offset].setting.variable, variable)
@@ -5647,6 +5689,166 @@ test("glow: the button shows at least 80% while it glows, then goes back to its 
     equal(button.alpha, 0.8)
     state.emit("NAME_PLATE_UNIT_REMOVED", "nameplate2")
     equal(button.alpha, 0)
+end)
+
+test("ping: off by default; on, one line after the marker where the client has /ping", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101,
+        globals = {SLASH_PING1 = "/anpingen", SLASH_PING2 = "/ping"}})
+    equal(state.env.DyresQuestTargetingDB.ping, false, "off by default")
+    lacks(state.buttonText(), "ping")
+    local before = state.dqt.MaxNameLength()
+    state.settings.DQT_PING:SetValue(true)
+    equal(state.env.DyresQuestTargetingDB.ping, true)
+    contains(state.buttonText(), "/tm [harm,nodead] !8; [exists,noharm,nodead] !4\n/ping [@target,exists,nodead]\n",
+        "the shortest of the client's words, right after the marker")
+    contains(state.buttonText(), "/ping [@target,exists,nodead]\n/targetlasttarget [dead]", "before the go-back line")
+    equal(state.dqt.MaxNameLength(), before, "the longest name already allows for the ping")
+    equal(#"\n/ping [@target,exists,nodead]", 30, "the cost per set of names")
+    -- Without marking, the ping still runs.
+    state.settings.DQT_MARK:SetValue(false)
+    contains(state.buttonText(), "\n/ping [@target,exists,nodead]\n")
+    -- The macro has it too.
+    state.settings.DQT_TARGET_WITH:SetValue("both")
+    contains(state.character[1].body, "/ping [@target,exists,nodead]")
+end)
+
+test("ping: no line where the client has no /ping (Classic Era), and a bad saved value is repaired", function()
+    local state = fixture({quests = CONDOR_QUEST, focus = 101, saved = {ping = "yes"}})
+    equal(state.env.DyresQuestTargetingDB.ping, false, "repaired")
+    state.settings.DQT_PING:SetValue(true)
+    equal(state.dqt.PingCommand(), nil)
+    lacks(state.buttonText(), "ping")
+    local korean = fixture({quests = CONDOR_QUEST, focus = 101,
+        globals = {SLASH_PING1 = "/\236\139\160\237\152\184", SLASH_PING2 = "/\236\139\160\237\152\184"}})
+    equal(korean.dqt.PingCommand(), "/\236\139\160\237\152\184", "a client with no English word uses its own")
+end)
+
+-- Polestar (Dyre, 2026-11-30: "Yes, build it"). Only the fields DQT reads; no guide text.
+local function pstData()
+    return {
+        guide = {id = "teldrassil", title = "Teldrassil", steps = {
+            [1] = {goals = {{t = "kill", npc = 41, fromNpcs = {{npc = 40, npcName = "Gnoll"}}}, {t = "kill", npc = 45}}},
+            [2] = {goals = {{t = "complete", quest = 2}, {t = "turnin", quest = 5, npc = 42}}},
+            [3] = {goals = {{t = "accept", quest = 7, npc = 43}, {t = "turnin", quest = 5, npc = 42}}},
+            [4] = {goals = {{t = "goto"}}},
+            [5] = {goals = {{t = "collect", quest = 9, item = 60}}},
+        }},
+        index = 1,
+        views = {
+            [1] = {current = 2, goals = {{t = "kill", status = "active", npc = 41, quest = 2},
+                {t = "kill", status = "active", npc = 45, quest = 2, subject = "Old Murk-Eye"}}},
+            [2] = {goals = {{t = "complete", status = "active", quest = 2},
+                {t = "turnin", status = "active", quest = 5, npc = 42}}},
+            [3] = {goals = {{t = "accept", status = "active", quest = 7, npc = 43},
+                {t = "turnin", status = "active", quest = 5, npc = 42}}},
+            [4] = {goals = {{t = "goto", status = "active"}}},
+            [5] = {goals = {{t = "collect", status = "active", quest = 9, item = 60}}},
+        },
+        names = {[41] = "Loup des bois"},
+    }
+end
+
+local function pstState(options)
+    options.quests = options.quests or QTR_QUESTS
+    options.db = options.db or QTR_DB
+    options.polestar = options.polestar or pstData()
+    return fixture(options)
+end
+
+test("polestar: a kill step targets its mobs, the arrow's goal first; names from Polestar, QuestieDB, its text", function()
+    local state = pstState({focus = 1, buttonLimit = WIDE})
+    state.advance(3)
+    inOrder(state.macro(), {"Gnoll Runt", "Loup des bois", "Old Murk-Eye"})
+    lacks(state.macro(), "Boar", "the step names someone: it wins at login")
+    equal(boxLines(state)[1], "Wolves (Polestar)")
+    state.slash("list")
+    equal(state.said("Polestar's step 1 of Teldrassil"), true)
+    equal(state.pstFollow, 0, "never Nav.API.Follow (it starts a ticker)")
+    local count = 0
+    for _, handlers in pairs(state.pstHandlers) do count = count + #handlers end
+    equal(count, 4, "STEP_CHANGED, STEP_UPDATED, WAYPOINT_CHANGED, WHILE_HERE_CHANGED")
+end)
+
+test("polestar: a complete goal's mobs come from QuestieDB; NPCs only when the step names no mob", function()
+    local state = pstState({focus = 1, buttonLimit = WIDE})
+    state.advance(3)
+    state.pstStep(2)
+    state.advance()
+    contains(state.macro(), "/targetexact Timber Wolf")
+    contains(state.macro(), "/targetexact Bear")
+    lacks(state.macro(), "Zenn Foulhoof", "a mob is named: no turn-in NPC")
+    equal(state.said("Focused quest changed via Polestar (Wolves)"), true)
+    state.pstStep(3)
+    state.advance()
+    inOrder(state.macro(), {"Zenn Foulhoof", "Tenaron Stormgrip"})
+    state.pstStep(5)
+    state.advance()
+    contains(state.macro(), "/targetexact Timber Wolf", "a collect goal's item droppers")
+    state.pstStep(4)
+    state.advance()
+    contains(state.macro(), "/targetexact Boar", "a step that names no one: the quest focus")
+end)
+
+test("polestar: its While you're here kill lines come after the step's own mobs; goal progress rebuilds", function()
+    local data = pstData()
+    data.here = {{t = "kill", status = "active", npc = 44, step = 9, index = 1},
+        {t = "turnin", status = "active", npc = 42, step = 9, index = 2}}
+    data.along = {["9:1"] = {fromNpcs = {{npc = 40}}}}
+    local state = pstState({focus = 1, buttonLimit = WIDE, polestar = data})
+    state.advance(3)
+    inOrder(state.macro(), {"Note Carrier", "Loup des bois", "Old Murk-Eye"})
+    lacks(state.macro(), "Zenn", "only kill lines")
+    data.views[1].goals[2].status = "done"
+    state.pstFire("STEP_UPDATED", 1)
+    state.advance()
+    lacks(state.macro(), "Old Murk-Eye", "a done goal leaves")
+end)
+
+test("polestar: Questie's focus changed last wins; its next step wins back; TomTom is left to Polestar", function()
+    local state = pstState({focus = 1, questie = {npcs = RXP_SPAWNS}, tomtomApi = true, saved = {tomtom = true}})
+    state.advance(3)
+    state.pstStep(2)
+    state.advance()
+    equal(#state.tomtomPoints + #state.waypoints, 0, "Polestar sets its own TomTom waypoint")
+    state.questieUtils:FocusQuest(1)
+    state.advance()
+    contains(state.macro(), "/targetexact Boar")
+    state.pstStep(3)
+    state.advance()
+    contains(state.macro(), "/targetexact Tenaron Stormgrip", "a new step")
+    equal(#state.tomtomPoints + #state.waypoints, 0, "while Polestar leads, still nothing")
+end)
+
+test("polestar: off, missing, or another version: the quest focus, greyed, and one chat line", function()
+    local off = pstState({focus = 1, saved = {pstFocus = false}})
+    off.advance(3)
+    contains(off.macro(), "/targetexact Boar")
+    equal(settingRow(off, "DQT_PST_FOCUS"):Enabled(), true)
+    local none = fixture({quests = QTR_QUESTS, focus = 1})
+    equal(settingRow(none, "DQT_PST_FOCUS"):Enabled(), false)
+    contains(settingRow(none, "DQT_PST_FOCUS").tooltip, "Needs Polestar")
+    local data = pstData()
+    data.version = 2
+    local other = pstState({focus = 1, polestar = data})
+    other.advance(3)
+    contains(other.macro(), "/targetexact Boar", "not a version DQT reads")
+    equal(other.said("This version of Polestar shares its steps in a way DQT doesn't know"), true)
+    equal(settingRow(other, "DQT_PST_FOCUS"):Enabled(), false)
+    equal(other.pstHandlers ~= nil and next(other.pstHandlers), nil, "nothing hooked")
+    other.slash("debug")
+    equal(other.said("debug Polestar: not a version DQT reads"), true)
+end)
+
+test("active guide: Polestar's step drives Questie's focus", function()
+    local state = pstState({focus = 1, questie = {focus = 1}, saved = {activeGuide = "pst"}})
+    state.advance(3)
+    state.pstStep(2)
+    state.advance()
+    contains(state.macro(), "/targetexact Bear")
+    equal(state.env.Questie.db.char.TrackerFocus, 2, "the step's quest goes to Questie's tracker")
+    state.clear()
+    state.slash("resync")
+    equal(state.said("Re-synced with Polestar's current step."), true)
 end)
 
 local failed = 0

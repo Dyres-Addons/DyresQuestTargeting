@@ -92,6 +92,7 @@ DQT can follow your leveling guide's current step, not only your quest log. Each
 - **Zygor Guides Viewer.** One press looks for the mobs and NPCs of every quest on the step, and on the sticky steps Zygor shows with it.
 - **RestedXP.** DQT follows the current step and the sticky steps. It leaves RestedXP's own macro and arrow alone, and adds your hit list, your markers, and your spell or attack.
 - **QuestTrail.** DQT targets the step its compass points at, plus the "on the way" objectives on your route, so you don't have to add those by hand. A player asked for this one.
+- **Polestar.** DQT targets the mobs of Polestar's current step, the one its arrow points at first, then the mobs of its "While you're here" lines. It leaves Polestar's own target button and TomTom arrow alone.
 - **OpenXP 1.x.** It works the same way as RestedXP. OpenXP 2.0 and later keep their data private, so DQT can't follow their steps and follows your focused quest instead.
 
 A new step updates the button. By default, the focus you changed last wins, whether that's a new guide step, Questie's tracker, or the game's quest log. To put one guide in charge, pick it under "Active guide". Its steps then drive the button and Questie's focus, and the re-sync button on the box, or `/dqt resync`, takes you back to the guide's step.

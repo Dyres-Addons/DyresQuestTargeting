@@ -36,6 +36,7 @@ local NEEDS_RXP = " Needs RestedXP: greyed out until it is installed and on."
 local NEEDS_OXP = " Needs OpenXP 1.3.66 or earlier: greyed out until it is installed and on. OpenXP 2.0 and later "
     .. "give no data DQT can read, so it stays greyed out with them."
 local NEEDS_QTR = " Needs QuestTrail: greyed out until it is installed and on."
+local NEEDS_PST = " Needs Polestar: greyed out until it is installed and on."
 -- Author, 2026-11-28: the heading only; the box keeps its name elsewhere.
 local BOX_HEADING = "Target Box"
 local NOT_WITH_MACRO = " Greyed out when you target with the macro only."
@@ -293,6 +294,10 @@ local function QuestTrailLoaded()
     return DQT.QuestTrailAvailable()
 end
 
+local function PolestarLoaded()
+    return DQT.PolestarAvailable()
+end
+
 local function QuestieAndTomTomLoaded()
     return type(TomTom) == "table" and (QuestieLoaded() or DQT.ZygorAvailable() or DQT.RxpAvailable()
         or DQT.OxpAvailable() or DQT.QuestTrailAvailable())
@@ -408,6 +413,11 @@ function DQT.InitializeOptions()
     Marker("DQT_NPC_MARKER", "Marker for NPCs", "npcMarker", DQT.DEFAULT_NPC_MARKER,
         "The raid marker the target button puts on an NPC it finds (anything you cannot attack), such as the one "
             .. "you turn the quest in to.")
+    -- Dyre, 2026-11-30: "make it an option users can turn on just below the target
+    -- mark choices". Greyed out where the client has no /ping (Classic Era).
+    Needs(Flag("DQT_PING", "Ping targets", "ping", false,
+        "Ping the mob or NPC the target button finds, so your group sees where it is. Greyed out where the game "
+            .. "has no pings."), function() return DQT.PingCommand() ~= nil end)
     local opener = Proxy("DQT_OPENER", Settings.VarType.String, "On a mob, also", DQT.OPENER_NONE,
         function() return DQT.db.opener end,
         function(value)
@@ -460,6 +470,11 @@ function DQT.InitializeOptions()
         "With QuestTrail installed, also target the mobs and NPCs of the step its compass points at: the "
             .. "objective, the turn-in, or who gives the quest. Whichever focus changed last wins; a new step counts "
             .. "as a change. QuestTrail's own compass is left alone." .. NEEDS_QTR), QuestTrailLoaded)
+    -- Dyre, 2026-11-30: "Yes, build it". One sentence (the lead's brief), plus the
+    -- greyed-out line every Follow switch has.
+    Needs(Flag("DQT_PST_FOCUS", "Follow Polestar's current step", "pstFocus", true,
+        "With Polestar installed, also target the mobs and NPCs of its current step and of its \"While you're "
+            .. "here\" lines." .. NEEDS_PST), PolestarLoaded)
     -- Which focus drives DQT (author-approved, 2026-11-14). The list, read each time
     -- it opens, has "Most Recent Focus" and the AddOns installed and followed; a saved
     -- choice that is not stays listed, and counts as "Most Recent Focus".
@@ -479,7 +494,7 @@ function DQT.InitializeOptions()
         return container:GetData()
     end, "Which focus drives the target button. Most Recent Focus (the default): whichever changed last, Questie's "
         .. "tracker, the game's quest log or map, or a guide's new step. Questie: your quest focus only; guide "
-        .. "steps are ignored. Zygor, RestedXP, OpenXP, or QuestTrail: that guide's current step, and each new step "
+        .. "steps are ignored. Zygor, RestedXP, OpenXP, QuestTrail, or Polestar: that guide's current step, and each new step "
         .. "also focuses its quest in Questie's tracker. A quest you focus yourself wins until the guide's next step or "
         .. "a re-sync (the box's button, /dqt resync, or its key binding). The quest Questie and the game focus by "
         .. "themselves when you accept a quest is ignored. Lists only the AddOns installed and followed above.")
@@ -503,7 +518,8 @@ function DQT.InitializeOptions()
             .. "keeps its own plan. Otherwise, with Questie, at the nearest of the quest mobs the target button looks for "
             .. "(the best droppers, for a quest item), or at the turn-in once the quest is done. It moves when the "
             .. "step, its waypoint, the focused quest or objective changes, an objective is done, or the quest "
-            .. "is ready to turn in." .. NEEDS_QUESTIE_TOMTOM), QuestieAndTomTomLoaded)
+            .. "is ready to turn in. Not while Polestar's step leads: Polestar sets its own." .. NEEDS_QUESTIE_TOMTOM),
+        QuestieAndTomTomLoaded)
     Heading(BOX_HEADING)
     Flag("DQT_SHOW_BOX", "Show the Target Box", "showBox", true,
         "A box with your focused quest, what the target button looks for (with drop rates), the names left out, and your "

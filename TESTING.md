@@ -122,6 +122,29 @@ With `/dqt debug` for details:
     marker switch reads "Mark targets"; the headings read "Integrations" and
     "Target Box"; no tooltip says "Experimental"; "Key Bindings" is last. No on/off switch: with
     `/dqt off`, `/reload` says "/dqt on turns it back on".
+49. With Polestar (Dyre, 2026-11-30; Forever). "Follow Polestar's current step" is on,
+    under "Integrations", after QuestTrail's; without Polestar it is greyed out with
+    "Needs Polestar". "Active guide" lists "Polestar". (a) On a kill step, `/dqt list`
+    says "(Polestar's step N of <guide>)" and lists the step's mobs, the one
+    Polestar's arrow points at first; the box header reads "<quest> (Polestar)".
+    (b) On a step with a quest objective ("complete"), the objective's mobs show
+    (QuestieDB); its turn-in NPC does not. (c) On an accept or turn-in step with no
+    mob, the NPCs show. (d) `/ps skip`: within a moment, the new step's names; no
+    error. (e) With "While you're here" lines showing a kill, its mobs come after the
+    step's own in `/dqt list`. (f) "Point TomTom at the focused quest" on: while
+    Polestar's step leads, DQT sets no TomTom waypoint (only Polestar's own); focus a
+    quest in Questie and DQT points again. (g) "Active guide" set to Polestar: a new
+    step focuses its quest in Questie's tracker; `/dqt resync` says "Re-synced with
+    Polestar's current step." (h) `/dqt debug` shows "debug Polestar: step <guide>:N,
+    M goals". (i) Polestar's own target button and step key still work.
+48. "Ping targets" (Dyre, 2026-11-30). On Forever, it sits right under "Marker
+    for NPCs" and is off. Turn it on, `/dqt debug`: each group has a line
+    "/ping [@target,exists,nodead]" after the marker line. (a) Solo, near a listed
+    mob, press the target button's key: the mob is targeted, marked, and pinged
+    (a ping icon over it), with no red error. (b) Press with no listed mob near:
+    no ping and no "Can't ping this." (c) In a party, the other player sees the
+    ping. (d) Only a corpse found: no ping. (e) In combat, the same. (f) Classic
+    Era: the setting is greyed out, and `/dqt debug` shows no /ping line.
 47. Cycling and found mob first (release check). Focus a quest with several mob
     names and add a few more with `/dqt add_exact` until `/dqt debug` shows
     "groups=3" or more. (a) Far from every listed mob (no plate), press the target

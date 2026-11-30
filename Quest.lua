@@ -411,17 +411,18 @@ local LOADING_GRACE = 2
 local focusSource = "questie"
 local loading = true
 local lastGameID
--- A guide's step is a focus too (author-approved, 1.3.0): "zygor", "rxp", "oxp", or
--- "qtr" when that guide changed last, nil when a quest focus did. A guide step wins
+-- A guide's step is a focus too (author-approved, 1.3.0): "zygor", "rxp", "oxp",
+-- "qtr", or "pst" when that guide changed last, nil when a quest focus did. A guide step wins
 -- when it names someone. At login any may ("login"), Zygor's first: Zygor
 -- restores its step but does not set the game's focus then (found in client).
 local guideFocus = "login"
 local lastZygorKey
 local lastRxpKeys = {}
 local lastQtrKey
+local lastPstKey
 -- The first step of a session is the one the guide restores, perhaps well
 -- after login: TomTom is not pointed at it, so a waypoint of your own stays.
-local restoring = {Zygor = true, RestedXP = true, OpenXP = true, QuestTrail = true}
+local restoring = {Zygor = true, RestedXP = true, OpenXP = true, QuestTrail = true, Polestar = true}
 -- The side you changed last ("questie" or "game"), until SyncFocus copies it
 -- to the other; and the quest both last agreed on.
 local syncFrom
@@ -754,7 +755,82 @@ local function CurrentQtrKey()
     return step and QtrKey(step)
 end
 
-local GUIDE_NAMES = {zygor = "Zygor", rxp = "RestedXP", oxp = "OpenXP", qtr = "QuestTrail"}
+-- Polestar's guide step (Dyre, 2026-11-30: "Yes, build it"; source verified in Polestar
+-- 0.4.3.1, probed in client 2026-11-30). Public (its docs/API.md): the global Polestar,
+-- Polestar.API.version (1), Polestar.On, and the message STEP_CHANGED. Internal, each
+-- checked: Polestar.Engine's GetGuide, GetStepIndex, GetStepView(i, true) (goal views:
+-- t, status, quest, oi, npc, npcName, item, text; `current`, the goal its arrow leads
+-- to), the raw goals' fromNpcs ({npc, npcName}), StepNumber, GetWhileHereList and
+-- AlongGoal, and Polestar.Names.Npc. Without them DQT follows the quest focus.
+local PST_API_VERSION = 1
+-- Each only asks for the coalesced rebuild, which also folds Polestar's repeated
+-- fires into one. STEP_UPDATED: goal progress or a goal skipped; WAYPOINT_CHANGED: the
+-- arrow's goal; WHILE_HERE_CHANGED: its "While you're here" lines.
+local PST_MESSAGES = {"STEP_CHANGED", "STEP_UPDATED", "WAYPOINT_CHANGED", "WHILE_HERE_CHANGED"}
+-- NPC goals, named only when the step names no mob (as Polestar's own target button).
+local PST_NPC_SOURCES = {accept = "talk", talk = "talk", turnin = "turnin"}
+
+local function Polestar()
+    local ps = _G.Polestar
+    if type(ps) ~= "table" then
+        return nil
+    end
+    local api, engine = ps.API, ps.Engine
+    if type(api) == "table" and api.version == PST_API_VERSION and type(ps.On) == "function"
+            and type(engine) == "table" and type(engine.GetGuide) == "function"
+            and type(engine.GetStepIndex) == "function" and type(engine.GetStepView) == "function" then
+        return ps
+    end
+end
+
+function DQT.PolestarAvailable()
+    return Polestar() ~= nil
+end
+
+-- Installed but not a version DQT reads: login says so once (Core).
+function DQT.PolestarUnreadable()
+    return type(_G.Polestar) == "table" and not Polestar()
+end
+
+-- The guide and the step it shows (its live step, or one you page to), or nil.
+local function PstPlace()
+    local ps = DQT.db.pstFocus and Polestar()
+    if not ps then
+        return nil
+    end
+    local guide = ps.Engine.GetGuide()
+    local index = ps.Engine.GetStepIndex()
+    if type(guide) == "table" and type(guide.id) == "string" and type(guide.steps) == "table"
+            and type(index) == "number" then
+        return ps, guide, index
+    end
+end
+
+local function CurrentPstKey()
+    local _, guide, index = PstPlace()
+    return guide and (guide.id .. ":" .. index)
+end
+
+local function PstOpen(goal)
+    return type(goal) == "table" and (goal.status == "active" or goal.status == "pending")
+end
+
+-- The step's goal views and raw goals (for fromNpcs), or nil.
+local function PstStep()
+    local ps, guide, index = PstPlace()
+    if not ps then
+        return nil
+    end
+    local view = ps.Engine.GetStepView(index, true)
+    if type(view) ~= "table" or type(view.goals) ~= "table" then
+        return nil
+    end
+    local raw = guide.steps[index]
+    return {ps = ps, guide = guide, index = index, view = view,
+        raw = type(raw) == "table" and type(raw.goals) == "table" and raw.goals or {}}
+end
+
+local GUIDE_NAMES = {zygor = "Zygor", rxp = "RestedXP", oxp = "OpenXP", qtr = "QuestTrail", pst = "Polestar"}
 
 -- A choice of "Active guide" is offered while its AddOn is installed and followed.
 function DQT.ActiveGuideOn(key)
@@ -769,6 +845,8 @@ function DQT.ActiveGuideOn(key)
         return DQT.RxpAvailable(key) and db[RXP_ENGINES[key].setting]
     elseif key == "qtr" then
         return DQT.QuestTrailAvailable() and db.qtrFocus
+    elseif key == "pst" then
+        return DQT.PolestarAvailable() and db.pstFocus
     end
     return false
 end
@@ -824,7 +902,17 @@ local function GuideHasQuest(questID)
     end
     -- QuestTrail sets the game's focus to its step's quest (ns.Focus.Set).
     local step = QtrStep()
-    return step ~= nil and step.q == questID
+    if step ~= nil and step.q == questID then
+        return true
+    end
+    -- Polestar's step: DQT pushes its quest to Questie when it is the active guide.
+    local pst = PstStep()
+    for _, goal in ipairs(pst and pst.view.goals or {}) do
+        if PstOpen(goal) and goal.quest == questID then
+            return true
+        end
+    end
+    return false
 end
 
 function DQT.GameFocusChanged()
@@ -929,6 +1017,35 @@ function DQT.HookQuestTrail(onChange)
     return hooked
 end
 
+-- A new Polestar step (not while the world loads) makes it the latest focus.
+local function NotePstStep()
+    local key = CurrentPstKey()
+    if key and key ~= lastPstKey then
+        if not loading and GuideAllowed("pst") then
+            guideFocus = "pst"
+        end
+        if lastPstKey then
+            restoring.Polestar = false
+        end
+        lastPstKey = key
+    end
+end
+
+-- Polestar's messages, through its public Polestar.On. Each handler only asks for a
+-- rebuild (later, on a timer), so DQT never calls into Polestar while it hands out a
+-- message. Not Nav.API.Follow: that starts a ticker in Polestar. Returns true when
+-- hooked.
+function DQT.HookPolestar(onChange)
+    local ps = Polestar()
+    if not ps then
+        return false
+    end
+    for _, message in ipairs(PST_MESSAGES) do
+        ps.On(message, function() onChange() end)
+    end
+    return true
+end
+
 -- RestedXP and OpenXP run UpdateUnitList when their target list changes
 -- (Targeting.lua). Only asks for a rebuild. Their RXP_STEP_ messages would need
 -- AceEvent, which DQT does not embed; this hook and the quest events are enough.
@@ -975,6 +1092,7 @@ function DQT.WorldEntered()
             lastRxpKeys[engine] = CurrentRxpKey(engine) or lastRxpKeys[engine]
         end
         lastQtrKey = CurrentQtrKey() or lastQtrKey
+        lastPstKey = CurrentPstKey() or lastPstKey
     end)
 end
 
@@ -1305,6 +1423,187 @@ local function QtrQuest(db)
     }
 end
 
+-- A name for an NPC ID: Polestar's (the client's language, as its own target button
+-- names them), then QuestieDB's, then the text Polestar gives with it.
+local function PstName(ps, db, id, fallback)
+    local name
+    local names = ps.Names
+    if type(id) == "number" and not DQT.IsSecret(id) then
+        if type(names) == "table" and type(names.Npc) == "function" then
+            name = DQT.CheckName(names.Npc(id))
+        end
+        name = name or (db and NpcName(db, id))
+    end
+    if not name and type(fallback) == "string" then
+        name = DQT.CheckName(fallback)
+    end
+    return name
+end
+
+-- One goal's targets, most wanted first: a kill goal's mob and the other creatures its
+-- objective credits (fromNpcs); a use goal's creatures; a collect goal's sources, else
+-- its objective's mobs and droppers, else the item's best droppers (QuestieDB); a
+-- complete goal's open objectives (QuestieDB, by quest).
+local function PstGoalTargets(ps, db, goal, raw)
+    local targets = {}
+    local detail = type(goal.text) == "string" and not DQT.IsSecret(goal.text) and goal.text or nil
+    local function Add(id, fallback, source, item)
+        local name = PstName(ps, db, id, fallback)
+        if name then
+            targets[#targets + 1] = {name = name, id = type(id) == "number" and id or nil, exact = true,
+                source = source, detail = item or detail, item = item}
+        end
+    end
+    local sources = type(raw) == "table" and type(raw.fromNpcs) == "table" and raw.fromNpcs or {}
+    local kind = goal.t
+    if kind == "kill" or kind == "use" then
+        if kind == "kill" then
+            Add(goal.npc, goal.subject, "kill")
+        end
+        for _, entry in ipairs(sources) do
+            if type(entry) == "table" then
+                Add(entry.npc, entry.npcName, "kill")
+            end
+        end
+    elseif kind == "collect" or kind == "complete" then
+        local itemName
+        if kind == "collect" and db and type(goal.item) == "number" then
+            itemName = DQT.CheckName(db.item.name(goal.item))
+        end
+        if kind == "collect" then
+            Add(goal.npc, goal.npcName, "drop", itemName)
+            for _, entry in ipairs(sources) do
+                if type(entry) == "table" then
+                    Add(entry.npc, entry.npcName, "drop", itemName)
+                end
+            end
+        end
+        local questID = goal.quest
+        if #targets == 0 and InLog(questID) then
+            local list = ObjectiveTargets(db, questID, type(goal.oi) == "number" and goal.oi or nil)
+            for index = #list, 1, -1 do
+                targets[#targets + 1] = list[index]
+            end
+        end
+        if #targets == 0 and itemName then
+            local best = {}
+            AddNpcs(best, RankDroppers(goal.item, itemName, Npcs(db, db.item.npcDrops(goal.item), math.huge)), "drop",
+                itemName)
+            for index = #best, 1, -1 do
+                targets[#targets + 1] = best[index]
+            end
+        end
+    end
+    return targets
+end
+
+-- Polestar's "While you're here" kill lines (Engine.GetWhileHereList, nearest first;
+-- empty while Polestar's own setting is off), most wanted first. Less wanted than the
+-- step's own, as QuestTrail's "on the way".
+local function PstHereTargets(ps, db)
+    local targets = {}
+    local engine = ps.Engine
+    if type(engine.GetWhileHereList) ~= "function" then
+        return targets
+    end
+    local list = engine.GetWhileHereList()
+    for _, line in ipairs(type(list) == "table" and list or {}) do
+        if type(line) == "table" and line.t == "kill" and PstOpen(line) then
+            local raw
+            if type(engine.AlongGoal) == "function" and type(line.step) == "number" and type(line.index) == "number" then
+                raw = engine.AlongGoal(line.step, line.index)
+            end
+            for _, target in ipairs(PstGoalTargets(ps, db, line, raw)) do
+                targets[#targets + 1] = target
+            end
+        end
+    end
+    return targets
+end
+
+-- Polestar's step as a focused "quest": its open kill, use, collect, and complete
+-- goals, the goal its arrow leads to first; with none, its accept, talk, and turn-in
+-- NPCs; then, less wanted, its "While you're here" mobs. Nil when the step names no
+-- one, so the quest focus counts.
+local function PstQuest(db)
+    local step = PstStep()
+    if not step then
+        return nil
+    end
+    local ps, goals = step.ps, step.view.goals
+    local order = {}
+    local current = step.view.current
+    if type(current) == "number" and goals[current] then
+        order[1] = current
+    end
+    for index = 1, #goals do
+        if index ~= current then
+            order[#order + 1] = index
+        end
+    end
+    local wanted, npcGoals = {}, {}
+    local title, logQuest
+    for _, index in ipairs(order) do
+        local goal = goals[index]
+        if PstOpen(goal) then
+            if PST_NPC_SOURCES[goal.t] then
+                npcGoals[#npcGoals + 1] = goal
+            else
+                for _, target in ipairs(PstGoalTargets(ps, db, goal, step.raw[index])) do
+                    wanted[#wanted + 1] = target
+                end
+            end
+        end
+    end
+    for _, goal in ipairs(goals) do
+        local questID = PstOpen(goal) and goal.quest
+        if type(questID) == "number" and not DQT.IsSecret(questID) then
+            local named = db and type(db.quest.name) == "function" and DQT.CheckName(db.quest.name(questID))
+            title = title or DQT.QuestTitle(questID) or named or nil
+            logQuest = logQuest or (InLog(questID) and questID or nil)
+        end
+    end
+    if #wanted == 0 then
+        for _, goal in ipairs(npcGoals) do
+            local name = PstName(ps, db, goal.npc, goal.npcName)
+            if name then
+                wanted[#wanted + 1] = {name = name, id = goal.npc, exact = true, source = PST_NPC_SOURCES[goal.t]}
+            end
+        end
+    end
+    if #wanted == 0 then
+        return nil
+    end
+    -- Least wanted first, as the macro lists them; a name in both keeps its place as
+    -- the step's (BuildMacro keeps each name once, at its most important place).
+    local targets = {}
+    local here = PstHereTargets(ps, db)
+    for index = #here, 1, -1 do
+        targets[#targets + 1] = here[index]
+    end
+    for index = #wanted, 1, -1 do
+        targets[#targets + 1] = wanted[index]
+    end
+    local number = step.index
+    if type(ps.Engine.StepNumber) == "function" then
+        local shown = ps.Engine.StepNumber(step.index)
+        number = type(shown) == "number" and shown or number
+    end
+    local guideTitle = type(step.guide.title) == "string" and step.guide.title or nil
+    local stepText = "step " .. number .. (guideTitle and (" of " .. guideTitle) or "")
+    return {
+        id = "pst " .. step.guide.id .. ":" .. step.index,
+        via = "Polestar",
+        title = title or ("Guide " .. stepText),
+        logQuest = logQuest,
+        stepText = stepText,
+        complete = false,
+        database = db ~= nil,
+        open = {},
+        targets = RareFirst(db, targets),
+    }
+end
+
 -- A Questie or game focus change made while a guide is chosen (author-approved): yours
 -- wins until the guide's next step or a re-sync; Questie restoring its focus while the
 -- world loads, the game's and Questie's automatic focus on a quest you accept, a focus
@@ -1349,6 +1648,7 @@ local function BuildFocusedQuest()
         NoteRxpStep(engine)
     end
     NoteQtrStep()
+    NotePstStep()
     DecidePendingFocus()
     if GuideCounts("zygor") then
         local zygor = ZygorQuest(db)
@@ -1366,6 +1666,12 @@ local function BuildFocusedQuest()
         local qtr = QtrQuest(db)
         if qtr then
             return qtr
+        end
+    end
+    if GuideCounts("pst") then
+        local pst = PstQuest(db)
+        if pst then
+            return pst
         end
     end
     local questID, via, objectiveIndex = ChooseFocus()
@@ -1476,6 +1782,8 @@ local function GuideKey(guide)
         return CurrentRxpKey(guide)
     elseif guide == "qtr" then
         return CurrentQtrKey()
+    elseif guide == "pst" then
+        return CurrentPstKey()
     end
 end
 
@@ -1521,7 +1829,7 @@ end
 function DQT.Resync()
     local guide = ChosenGuide()
     if not guide then
-        DQT.Report("Re-sync needs an active guide: choose Zygor, RestedXP, OpenXP, or QuestTrail under \"Active guide\" "
+        DQT.Report("Re-sync needs an active guide: choose Zygor, RestedXP, OpenXP, QuestTrail, or Polestar under \"Active guide\" "
             .. "in the settings (/dqt).")
         return
     end
@@ -1887,6 +2195,12 @@ end
 -- kept: the macro's targets. force: point now, even if nothing changed (the
 -- setting was just turned on).
 function DQT.PointTomTom(quest, kept, force)
+    -- While Polestar's step leads, Polestar keeps its own arrow and TomTom waypoint
+    -- (its nav.tomtom, on by default): DQT points nothing, so there is no second arrow.
+    if (type(quest) == "table" and quest.via == "Polestar")
+            or (guideFocus == "pst" and GuideAllowed("pst") and CurrentPstKey()) then
+        return
+    end
     local location = GuideLocation()
     if not quest and not location then
         return
@@ -1974,6 +2288,10 @@ function DQT.ReportQuestDebug()
     local qtrStep = QtrStep()
     DQT.Report("debug QuestTrail: " .. (not QuestTrail() and "not loaded" or not DQT.db.qtrFocus and "not followed"
         or not qtrStep and "no quest step" or ("step " .. QtrKey(qtrStep))))
+    local pstStep = PstStep()
+    DQT.Report("debug Polestar: " .. (DQT.PolestarUnreadable() and "not a version DQT reads"
+        or not Polestar() and "not loaded" or not DQT.db.pstFocus and "not followed"
+        or not pstStep and "no step" or ("step " .. CurrentPstKey() .. ", " .. #pstStep.view.goals .. " goals")))
     local location = GuideLocation()
     DQT.Report("debug guide location: " .. (location and (location.title .. " map " .. location.map .. " "
         .. location.x .. "," .. location.y) or "none"))

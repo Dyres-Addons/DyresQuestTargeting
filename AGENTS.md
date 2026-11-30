@@ -92,6 +92,21 @@ prefix `DQT:`. Listings say plainly that it is for WoW: Forever.
   a setting (None to Skull), and "Mark targets" (author, 2026-11-28, renamed from
   "Mark what the target button finds"; the tooltip stays) turns the line off (for
   purists). Never mark from AddOn code: `GetRaidTargetIndex` is secret.
+- Ping (Dyre, 2026-11-30: "add ping to the marked target for DQT, make it an
+  option users can turn on just below the target mark choices"): "Ping targets"
+  (`db.ping`, default off, part of the profile), right after "Marker for NPCs".
+  One line after the marker line, before the opener: `/ping [@target,exists,nodead]`
+  (`exists`: with no target `nodead` is true). `/ping` is the client's command
+  (SLASH_PING1, SLASH_PING2), handled in C and passed to Blizzard_PingManager.lua
+  `PingManager:SendMacroPing`, which pings the unit's GUID with
+  `C_PingSecure.SendUnitPing` (SecureOnly, so AddOn code cannot ping; the button's
+  press can). `DQT.PingCommand` takes the shorter of the client's two words (koKR
+  has no English "/ping"). Classic Era has no SLASH_PING (Ketho
+  GlobalStrings, classic_era): no line, and the setting is greyed out. Cost: 30
+  bytes per group ("\n/ping [@target,exists,nodead]"), so about one name fewer per
+  group; `MaxNameLength` allows for it always. Independent of "Mark targets".
+  Not confirmed in client: a ping solo, from the key binding, and in a raid
+  without lead (the client may refuse with "Can't ping this.").
 - Opener (author-approved): "On a mob, also" is Nothing (default), Start
   attacking (`/startattack [harm,nodead]`), or a spell picked from a list of
   active spellbook spells, `/use [harm,nodead] Name(Rank N)` (author's rule:
@@ -489,6 +504,51 @@ Camelot TOC); private fields, not a public API. Tests mock only its fields.
   does), since Questie's own calls are not silent. Never at login: QuestTrail
   restores its last plan then, and its first new plan can come a minute later.
 
+### With Polestar (built 1.11.0; Dyre, 2026-11-30: "Yes, build it")
+
+Source verified in Polestar 0.4.3.1 (`_forever_\Interface\AddOns\Polestar`, GPL-3.0-only;
+DQT copies none of it and only reads its fields; Forever only). Probed in client
+(2026-11-30): `API.version` and `Nav.API.version` 1; GetStepIndex and GetLiveStep;
+goal views as below; STEP_CHANGED fires once on a step skip, then WAYPOINT_CHANGED
+(the earlier "wp" lines with no step change were "While you're here" clicks); kill goals
+carry `npc`, one goal per mob, with `npcName` nil. Notes: the shared notes folder,
+dqt-polestar-notes.md.
+
+- Public (its docs/API.md): the global `Polestar`, `Polestar.API.version` (1; DQT reads
+  only that version), `Polestar.On`, and the message STEP_CHANGED. Internal, each
+  type-checked: `Polestar.Engine` GetGuide (`id`, `title`, `steps[i].goals`, the raw
+  goals with `fromNpcs` {npc, npcName}), GetStepIndex (the step shown), GetStepView(i,
+  true) (goal views: t, status, quest, oi, npc, npcName, item, text, subject; `current`,
+  the goal its arrow leads to), StepNumber, GetWhileHereList, AlongGoal, and
+  `Polestar.Names.Npc`. `DQT.PolestarAvailable` needs version 1 and GetGuide,
+  GetStepIndex, GetStepView, and On; installed without them (`DQT.PolestarUnreadable`),
+  one chat line at login, the switch greyed out, and the quest focus.
+- "Follow Polestar's current step" (`db.pstFocus`, default on, part of the profile), after
+  QuestTrail's switch; "Active guide" lists "Polestar" (`pst`); `guideFocus` "pst"; at
+  login after Zygor, RestedXP, OpenXP, and QuestTrail. Step key: guide id and index.
+- Signals: `Polestar.On` for STEP_CHANGED, STEP_UPDATED, WAYPOINT_CHANGED, and
+  WHILE_HERE_CHANGED, each only `RequestRefresh` (the coalesced rebuild folds Polestar's
+  repeated fires; DQT never calls Polestar inside its dispatch). Never `Nav.API.Follow`
+  (it starts a 0.25 s ticker in Polestar), never `QoL.Buttons.TargetNames` (reused
+  tables, its button's state).
+- Names, most wanted first: open goals ("active" or "pending"; every goal of a step
+  reads "active" at once, found in client), the arrow's goal first, then guide order.
+  kill: `npc`, then `fromNpcs`; use: `fromNpcs`; collect: `npc` and `fromNpcs` (as
+  droppers of its item), else the objective's targets (QuestieDB, in the log), else the
+  item's best droppers; complete: the quest's open objectives (`oi` when set). With no
+  mob, the accept, talk, and turn-in NPCs (as Polestar's own button). Then, less wanted,
+  the kill lines of "While you're here" (empty while Polestar's own setting is off), as
+  QuestTrail's "on the way"; no DQT sub-switch. Name: `Polestar.Names.Npc` (the client's
+  language), then QuestieDB, then the goal's text. Smart mode: rare mobs first.
+- TomTom: while Polestar's step leads (`guideFocus` "pst", or the quest via Polestar),
+  DQT points nothing: Polestar mirrors its own target to TomTom (`nav.tomtom`, on by
+  default; Nav/Bridges.lua), and two arrows would fight. Its `nav.followTomTom` is off
+  by default.
+- Left alone: its target button, step key, target list, markers (`qol.markTarget`), and
+  TomTom waypoint. It sets the game's focus only through its Waypoint UI bridge
+  (`nav.blizzardWaypoint`, off by default); a game focus on a quest of its step changes
+  nothing, as for the other guides.
+
 ### Active guide (built, not released; author-approved, 2026-11-14)
 
 Author (bug): "Questie now sets the focus quest whenever you accept a quest, and
@@ -548,10 +608,10 @@ That heading holds every setting for another AddOn (author, 1.3.0, renamed
 from "Questie Synchronization": "I had a hard time finding the setting"),
 in this order: "Follow Questie's tracker focus", "Follow Zygor's current
 step", "Follow RestedXP's current step", "Follow OpenXP's current step", "Follow
-QuestTrail's current step", "Active
+QuestTrail's current step", "Follow Polestar's current step", "Active
 guide", "Keep Questie's and the game's focus in sync", and "Point TomTom at the focused
 quest". Above it, the targeting settings: "Target with", the button's size
-and opacity, the markers, the opener, "Smart targeting mode", and "Say targeting changes in chat". Only the place changed:
+and opacity, the markers, "Ping targets", the opener, "Smart targeting mode", and "Say targeting changes in chat". Only the place changed:
 saved keys, defaults, greying, and dependencies stay.
 
 Without their AddOns (author, 1.1.1), "Follow Questie's tracker focus" and
@@ -625,7 +685,7 @@ minimap menu, and widgets (contract 2). The Target Box is a widget.
   DQT.SanitizeDB, characterKeys, refresh = DQT.ApplyProfile}` when the toolkit has
   it; an older toolkit, or none, changes nothing, and the minimum toolkit stays.
   In the profile: every other key of DyresQuestTargetingDB (the on/off switch,
-  markers, mark, the Follow switches, activeGuide, syncFocus, tomtom,
+  markers, mark, ping, the Follow switches, activeGuide, syncFocus, tomtom,
   the box's switch, style, start folds, and `box`: its place, sizes, opacity, and
   folds). `characterKeys` (never copied, exported, or imported): `added`, the hit
   list (live data: the mobs of this character's quests and places; author,

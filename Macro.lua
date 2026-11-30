@@ -80,6 +80,32 @@ local function MarkerLine(mob, npc)
     end
 end
 
+-- The ping (Dyre, 2026-11-30: "add ping to the marked target"). /ping is the client's
+-- own command (SLASH_PING1, SLASH_PING2; handled in C, which hands it to
+-- Blizzard_PingManager.lua PingManager:SendMacroPing: "[@target]" pings that unit's
+-- GUID with C_PingSecure.SendUnitPing). Forever has it; Classic Era has no SLASH_PING
+-- (Ketho/BlizzardInterfaceResources classic_era GlobalStrings), so there is no line
+-- and the setting is greyed out. The shortest of the client's words: koKR has no
+-- English "/ping". "exists": with no target, nodead is true and the ping would have no
+-- unit. Before the go-back line, as the marker, so a corpse is never pinged.
+local PING_CONDITIONS = " [@target,exists,nodead]"
+
+function DQT.PingCommand()
+    local best
+    for index = 1, 2 do
+        local word = _G["SLASH_PING" .. index]
+        if type(word) == "string" and word:find("^/[^%s%c%[%];]+$") and (not best or #word < #best) then
+            best = word
+        end
+    end
+    return best
+end
+
+local function PingLine()
+    local command = DQT.PingCommand()
+    return command and command .. PING_CONDITIONS
+end
+
 local function OpenerLine(opener)
     if opener == DQT.OPENER_ATTACK then
         return ATTACK_LINE
@@ -99,6 +125,9 @@ local function TrailerLines(settings)
     if marker then
         lines[#lines + 1] = marker
     end
+    if settings.ping then
+        lines[#lines + 1] = PingLine()
+    end
     lines[#lines + 1] = OpenerLine(settings.opener)
     lines[#lines + 1] = DEAD_LINE
     return lines
@@ -108,7 +137,7 @@ end
 -- the longest opener, and one /targetexact line.
 function DQT.MaxNameLength()
     local fixed = {CLEAR_LINE}
-    local longest = {mark = true, mobMarker = DQT.MARKER_MAX, npcMarker = DQT.MARKER_MAX,
+    local longest = {mark = true, mobMarker = DQT.MARKER_MAX, npcMarker = DQT.MARKER_MAX, ping = true,
         opener = string.rep("x", DQT.MAX_OPENER_LENGTH)}
     for _, line in ipairs(TrailerLines(longest)) do
         fixed[#fixed + 1] = line
