@@ -3,7 +3,7 @@
 Player-facing changes for each Dyre's Quest Targeting release, newest first. The
 release builder puts the matching section at the top of each release's notes.
 
-## 1.9.1
+## 1.9.2
 
 ### Features
 
