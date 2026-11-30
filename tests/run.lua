@@ -823,9 +823,18 @@ end
 local CONDOR_QUEST = {[101] = {title = "The Condor Hunt", objectives = {
     objective("0/8 Dire Condor slain"), objective("Tarantula slain: 2/5")}}}
 
+-- The banner's version is the TOC's, so a release bump never breaks these tests.
+local TOC_VERSION = (function()
+    local file = assert(io.open("DyresQuestTargeting.toc", "rb"))
+    local text = file:read("*a")
+    file:close()
+    return assert(text:match("## Version:%s*([%w%.%-]+)"), "TOC version")
+end)()
+local BANNER = "Dyre's Quest Targeting " .. TOC_VERSION
+
 test("logs in with a banner; the target button targets, and no macro is made", function()
     local state = fixture()
-    contains(state.messages[1], "DQT: Dyre's Quest Targeting 1.9.0 by Dyre")
+    contains(state.messages[1], "DQT: " .. BANNER .. " by Dyre")
     equal(state.said("Ready. Press the target button or its key"), true)
     equal(state.dqt.available, true)
     contains(state.macro(), "nothing to target")
@@ -835,20 +844,20 @@ end)
 test("welcome: the banner follows Dyre's Toolkit's switch; problems always show", function()
     for _, options in ipairs({{noToolkit = true}, {showWelcome = "absent"}, {showWelcome = true}}) do
         local state = fixture(options)
-        equal(state.said("Dyre's Quest Targeting 1.9.0 by Dyre"), true)
+        equal(state.said(BANNER .. " by Dyre"), true)
         equal(state.said("Ready."), true)
     end
     local state = fixture({showWelcome = false})
-    equal(state.said("Dyre's Quest Targeting 1.9.0"), false)
+    equal(state.said(BANNER), false)
     equal(state.said("Ready."), false)
     equal(state.dqt.available, true)
     -- The real switch, when the toolkit in use has it (2.14.0 or later).
     state = fixture({toolkitDB = {welcome = false}})
     if state.toolkit.ShowWelcome then
-        equal(state.said("Dyre's Quest Targeting 1.9.0"), false)
+        equal(state.said(BANNER), false)
     end
     state = fixture({oldToolkit = true, showWelcome = false})
-    equal(state.said("Dyre's Quest Targeting 1.9.0"), false)
+    equal(state.said(BANNER), false)
     equal(state.said("install or update it from CurseForge"), true)
 end)
 
