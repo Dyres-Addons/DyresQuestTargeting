@@ -73,10 +73,13 @@ DQT watches the nameplates around you and whatever your mouse is over. When a mo
 - **Live mobs first.** It goes for a live mob over a corpse, so a corpse of the mob you want most doesn't hide a live one further down the list.
 - **Hit list clicks.** Right-click it to add your target to the hit list, and Shift-right-click to remove it. Both work in combat.
 - Move it with `/dqt unlock`, and set its size and opacity at the top of the settings page. Even at 0%, it shows when your mouse is over it, so you never click it blind.
+- **Fade in combat.** Turn it on and the button and the Target Box fade to 20% while you're in a fight, so they stay out of your way. Put your mouse over either one to see it again. The button still shows at 80% while it glows.
 
 ### What it does when it finds one
 - **Markers.** It puts a skull on a mob and a green triangle on an NPC. You can pick other markers or turn marking off.
+- **Ping targets.** Turn it on and the button also pings what it finds, so your group sees where it is. Classic Era has no pings, so there it's greyed out.
 - **On a mob, also.** It can start attacking, or cast a spell you pick from your spellbook, such as a low rank you tag mobs with. The list shows harmful spells with a cast time of 1 second or less, and it never attacks or casts on an NPC.
+- **Keep my target in combat.** It's on by default. In a fight, if you already have a living enemy targeted, a press leaves it alone, so you don't lose your target or pull a second mob by accident.
 - If it finds only a corpse, it marks nothing.
 - The game doesn't let AddOns change the button in combat, so DQT updates it when combat ends.
 
@@ -93,7 +96,7 @@ DQT can follow your leveling guide's current step, not only your quest log. Each
 - **Zygor Guides Viewer.** One press looks for the mobs and NPCs of every quest on the step, and on the sticky steps Zygor shows with it.
 - **RestedXP.** DQT follows the current step and the sticky steps. It leaves RestedXP's own macro and arrow alone, and adds your hit list, your markers, and your spell or attack.
 - **QuestTrail.** DQT targets the step its compass points at, plus the "on the way" objectives on your route, so you don't have to add those by hand. A player asked for this one.
-- **Polestar.** DQT targets the mobs of Polestar's current step, the one its arrow points at first, then the mobs of its "While you're here" lines. It leaves Polestar's own target button and TomTom arrow alone.
+- **Polestar (experimental).** DQT targets the mobs of Polestar's current step, the one its arrow points at first, then the mobs of its "While you're here" lines. It leaves Polestar's own target button and TomTom arrow alone.
 - **OpenXP 1.x.** It works the same way as RestedXP. OpenXP 2.0 and later keep their data private, so DQT can't follow their steps and follows your focused quest instead.
 
 A new step updates the button. By default, the focus you changed last wins, whether that's a new guide step, Questie's tracker, or the game's quest log. To put one guide in charge, pick it under "Active guide". Its steps then drive the button and Questie's focus, and the re-sync button on the box, or `/dqt resync`, takes you back to the guide's step.
@@ -112,7 +115,7 @@ The target button and the Target Box need Dyre's Toolkit, and the CurseForge app
 - `/dqt` opens the settings.
 - `/dqt list` lists what the button targets, most wanted first, and why.
 - `/dqt add [name]`, `/dqt add_exact [name]`, and `/dqt remove [name]` change the hit list, and `/dqt reset` clears it.
-- Options > Key Bindings > Dyre's AddOns has keys to press the target button, add your target, add it with its exact name, remove it, clear the hit list, and re-sync with your active guide. The same keys are at the bottom of DQT's settings page.
+- Options > Key Bindings > Dyre's AddOns has keys to press the target button, add your target, add it with its exact name, remove it, clear the hit list, and re-sync with your active guide. The same keys are at the bottom of DQT's settings page, and the box's plus, clear, and re-sync buttons show their keys in their tooltips.
 - `/dqt on` and `/dqt off` turn targeting on or off.
 - `/dqt unlock` and `/dqt lock` let you move the button, the box, and the frames of all my AddOns, as `/dyre unlock` does. `/dqt reset_box` puts the box back.
 - `/questtargeting` does the same as `/dqt`, in case another AddOn uses `/dqt`.
