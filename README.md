@@ -90,6 +90,11 @@ neither, and goes back to the target you had before.
   holds only harmful spells that cast in 1 second or less, rank by rank.
   Never on an NPC. The button casts it with `/use [harm,nodead] Name(Rank N)`
   (`/use` casts the spell like `/cast`, and is one letter shorter).
+- **Keep my target in combat** (on by default): in a fight, if you already have
+  a living enemy targeted, a press does nothing, so you keep it: no new target,
+  no mark, no ping, no attack or spell. Out of combat, with no target, or once
+  your target is dead, the button works as usual. It takes a little room on the
+  button too, so each press can look for one name fewer.
 
 ## Talking to NPCs and clicking quest objects
 
@@ -165,6 +170,9 @@ picks the nearest one.
   top of the settings page; the gold ticks mark their defaults, 100% and 80%.
   At any opacity, even 0%, the button shows at least 80% while your mouse is
   over it, and fully while frames are unlocked, so you never click it unseen.
+  Turn on **Fade in combat**, right under the opacity, and the button and the
+  Target Box fade to 20% while you're in a fight. Put your mouse over either one
+  to see it again; the button also shows at 80% while it glows.
 - A controller presses it through its key binding, so you don't need an
   action bar slot. You can't put it on an action bar, and a macro cannot click
   it (`/click` does not press AddOn buttons).

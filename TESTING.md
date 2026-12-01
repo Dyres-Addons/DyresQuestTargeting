@@ -122,6 +122,30 @@ With `/dqt debug` for details:
     marker switch reads "Mark targets"; the headings read "Integrations" and
     "Target Box"; no tooltip says "Experimental"; "Key Bindings" is last. No on/off switch: with
     `/dqt off`, `/reload` says "/dqt on turns it back on".
+51. "Fade in combat" (Dyre, 2026-11-30; 1.11.1). It sits right under "Target button
+    opacity", is off, and is not greyed with "Target with" Macro. (a) Turn it on, out
+    of combat: the button and the Target Box keep their opacity. (b) Pull a mob: both
+    fade to 20% at once, and `/dqt debug` says "alpha=0.2". (c) In the fight, the
+    mouse over the button, or a listed mob near so it glows: 80%. (d) The mouse over
+    the box: its own opacity; move across rows, gaps, the header, and the footer: it
+    stays; move off the box: 20% again. Row tooltips, the X, the fold, Add, and Clear
+    still work, and a click on the box's empty parts still reaches the world. (e) Box
+    or button opacity 10%: 10% in combat. (f) Combat ends: both back to their setting.
+    (g) `/dqt unlock` in a fight: both shown at their unlocked opacity; the box still
+    drags. (h) `/reload` in a fight: both come back faded. (i) Turn it off in a fight:
+    the setting at once. (j) A press at 20% still targets.
+50. "Keep my target in combat" (Dyre, 2026-11-30; 1.11.1). It sits right under "On a
+    mob, also" and is on. `/dqt debug`: each group starts with "/stopmacro
+    [combat,exists,harm,nodead]". (a) Out of combat with a listed mob near, press: it
+    is targeted and marked as before. (b) Pull a mob (any live enemy targeted, in
+    combat) and press several times with another listed mob near: the target stays,
+    nothing new is marked or pinged, no second mob is pulled (also with "Start
+    attacking" or a spell under "On a mob, also"), and `/dqt debug` shows the same
+    "next=" before and after. (c) Kill it, press with its corpse targeted, still in
+    combat: the button looks for the next mob and "next=" moves on. (d) In combat with
+    a friendly NPC targeted: the press runs. (e) Turn the setting off: in a fight the
+    press clears and takes the first listed mob, as in 1.11.0. (f) "Target with" Both:
+    the "! Target (DQT)" macro starts with the same line and does nothing in (b).
 49. With Polestar (Dyre, 2026-11-30; Forever). "Follow Polestar's current step (Experimental)" is on,
     under "Integrations", after QuestTrail's; without Polestar it is greyed out with
     "Needs Polestar". "Active guide" lists "Polestar". (a) On a kill step, `/dqt list`

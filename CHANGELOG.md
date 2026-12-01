@@ -3,6 +3,19 @@
 Player-facing changes for each Dyre's Quest Targeting release, newest first. The
 release builder puts the matching section at the top of each release's notes.
 
+## 1.11.1
+
+### Features
+
+- New "Keep my target in combat" setting, right under "On a mob, also" (on by default). In a fight, if you already have a living enemy targeted, pressing the target button now leaves it alone, so you don't lose your target or pull a second mob by accident. Out of combat, or once your target is dead, the button works as before. Turn it off if you want the old way. It takes a little room on the button, so each press can look for one name fewer.
+- New "Fade in combat" setting, right under "Target button opacity" (off by default). Turn it on and the target button and the Target Box fade to 20% while you're in a fight, so they stay out of your way. Put your mouse over either one to see it again, and the button still shows at 80% while it glows. Both go back to your opacity once combat ends.
+- The tooltips on the Target Box's add (+), clear, and re-sync buttons now show the key you bound to each one.
+
+### Fixes
+
+- DQT does much less work when lots of nameplates are up at once, like in Orgrimmar or Stormwind. Before, every nameplate that came or went made DQT check every nameplate again. Now it checks only the one that changed. The glow and the target button work the same as before.
+- The key you bound to the target button now shows in bold in its bottom-right corner, where the icon is dark, so it's easier to read.
+
 ## 1.11.0
 
 ### Features
@@ -101,7 +114,7 @@ release builder puts the matching section at the top of each release's notes.
 ### Fixes
 
 - Clients in other languages: "On a mob, also" now lists each rank of a spell (such as "Rang 3" in French) and casts it with the client's own words.
-- Clients in other languages: a kill objective now targets its mob when Questie's database does not know it, using the client's own objective text (such as "Condor : 0/8 personnages tués" in French).
+- Clients in other languages: a kill objective now targets its mob when Questie's database does not know it, using the client's own objective text (such as "Condor : 0/8 personnages tuÃ©s" in French).
 
 ## 1.6.0
 

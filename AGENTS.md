@@ -107,6 +107,22 @@ prefix `DQT:`. Listings say plainly that it is for WoW: Forever.
   group; `MaxNameLength` allows for it always. Independent of "Mark targets".
   Not confirmed in client: a ping solo, from the key binding, and in a raid
   without lead (the client may refuse with "Can't ping this.").
+- Keep my target in combat (Dyre, 2026-11-30: "Yes, build it", 1.11.1; the idea from
+  Next and Polestar, which keep a live target in combat): `db.keepTarget`, default on
+  (my reason: a press in a fight cleared the live target and took the first listed mob
+  found, and with an opener that pulled a second mob; Next and Polestar both keep the
+  target), part of the profile, right after "On a mob, also". On, each set (and the
+  "! Target (DQT)" macro) starts with `/stopmacro [combat,exists,harm,nodead]`
+  (`DQT.KEEP_CONDITIONS`), before `/cleartarget`: in combat with a live hostile target
+  the press runs nothing (no marker, ping, or opener). 39 bytes per set; off, none.
+  The wrap holds the set (attribute `dqt-keep`, set out of combat with the groups):
+  its pre-snippet reads the same conditions with `SecureCmdOptionParse` and returns
+  nothing, so the post-snippet does not run and `dqt-next` stays (tests). The reset
+  after a hit and found mob first are unchanged. `MaxNameLength` leaves the stop line
+  out (66 letters, as in 1.11.0): counting it would make it 27 and drop longer saved
+  hit list names at load (SanitizeAdded); so with every option at its longest and this
+  one on, a name over 27 letters can be left out ("Not targeted (no room)"). Not
+  confirmed in client.
 - Opener (author-approved): "On a mob, also" is Nothing (default), Start
   attacking (`/startattack [harm,nodead]`), or a spell picked from a list of
   active spellbook spells, `/use [harm,nodead] Name(Rank N)` (author's rule:
@@ -611,7 +627,7 @@ step", "Follow RestedXP's current step", "Follow OpenXP's current step", "Follow
 QuestTrail's current step", "Follow Polestar's current step (Experimental)", "Active
 guide", "Keep Questie's and the game's focus in sync", and "Point TomTom at the focused
 quest". Above it, the targeting settings: "Target with", the button's size
-and opacity, the markers, "Ping targets", the opener, "Smart targeting mode", and "Say targeting changes in chat". Only the place changed:
+and opacity, "Fade in combat", the markers, "Ping targets", the opener, "Keep my target in combat", "Smart targeting mode", and "Say targeting changes in chat". Only the place changed:
 saved keys, defaults, greying, and dependencies stay.
 
 Without their AddOns (author, 1.1.1), "Follow Questie's tracker focus" and
@@ -925,10 +941,32 @@ Guides Viewer Forever's action bar buttons are `SecureActionButtonTemplate` with
   glow is a texture on the button, so a low opacity hid it too), applied by
   `UpdateGlow`; when the glow ends, back to the setting, or the mouse-over rule. `SetAlpha` is not
   protected, so it applies in combat too. Not a toolkit bar (`LayoutButtons`):
-  that adds an in-combat opacity and an orientation flip, which one button does
-  not need.
+  that adds an orientation flip, which one button does not need, and its own
+  in-combat opacity setting.
   Without the toolkit it is made but stays hidden, and its key still presses
   it. Both keys are in the profile.
+- Fade in combat (Dyre, 2026-11-30: "Add an option to DQT to fade to 20% opacity in
+  combat"; then "it should apply to both the button and the targeting list panel, if
+  not just the panel"): "Fade in combat" (`db.fadeInCombat`, default off: "an option";
+  part of the profile), right after "Target button opacity" (the first opacity on the
+  page), not greyed with only the macro, since the box fades too. In combat
+  the button shows min(setting, 20)% (`DQT.COMBAT_FADE_OPACITY`); the mouse-over, glow
+  (the listing's "80% while it glows"), and unlocked rules still win, as they come
+  after it in `TargetButtonAlpha`. The Target Box (Box.lua `DQT.ApplyBoxAlpha`, also
+  the widget's `onOpacity` and `onUnlock`) shows min(its Opacity, 20)%, and its own
+  Opacity while the mouse is over it or frames are unlocked. The box takes the mouse
+  only while unlocked, so its hover comes from hooks (`TrackHover`, HookScript, so
+  each part keeps its tooltip) on every part that takes the mouse (rows, their X, the
+  header and its buttons, the footer's title and icons) and on a cover: a child frame
+  over the whole box at the box's own level (under the rows), motion only, never
+  clicks, off while unlocked. Every OnLeave asks `box:IsMouseOver()`, as the
+  toolkit's bars do (Widgets.lua `HookHover`), so a gap between rows is not a leave.
+  `DQT.CombatFade()` is the one shared state. 20% is above 0, so the button is never clicked
+  unseen. The combat state is a local set at PLAYER_REGEN_DISABLED and _ENABLED (the
+  button's own events; InCombatLockdown is not yet true while PLAYER_REGEN_DISABLED is
+  handled), read at creation from InCombatLockdown or `UnitAffectingCombat("player")`
+  for a /reload in a fight. Only `SetAlpha`; nothing secure changes. The toggle
+  applies at once, with no rebuild. Not confirmed in client.
 - Its first place (author, 2026-11-28: "when I first saw it, it was in an odd
   place, not near where I had move the DQT Target List Box on my screen. Can we
   put the button near where the box is, not where we initially put it by
@@ -968,7 +1006,7 @@ Guides Viewer Forever's action bar buttons are `SecureActionButtonTemplate` with
   index found with `GetNumBindings`/`GetBinding`; the settings panel saves
   bindings when it closes (Blizzard_SettingsPanel.lua OnHide, `SaveBindings`).
   Without that function, the key is set under Key Bindings only.
-- The key shows in the button's top-right corner (`GetBindingText(key, 1)`, as
+- The key shows in the button's bottom-right corner, the icon's darkest (Dyre, 1.11.1: "where the button is dark"; was top right), in bold (Dyre, 1.11.1: "Just make the font bold": the font object's own file and size (`KEY_FONT_GROW` 0; Dyre, 1.11.1: "shrink the font size a touch, keeping the darker weight", after size + 1 made Shift-Ctrl-T look too big), "OUTLINE, THICKOUTLINE" without MONOCHROME, white; 32 px wide, right-justified, so a long key is cut inside the gold edge) (`GetBindingText(key, 1)`, as
   Blizzard's ActionButton.lua) and in its tooltip ("Key: Shift-F", or how to set
   one), redrawn on UPDATE_BINDINGS.
 - A macro cannot press it (`/click` does not press AddOn buttons), and it cannot
@@ -1025,7 +1063,15 @@ As built (Macro.lua; the design and its probe evidence follow below):
   Players, dead units, and units with a secret dead flag or both GUID and name
   secret give no find. A find matches a target by NPC ID, else by name as its
   line targets (exact: the whole name; similar: contained). A change of the seen
-  set asks for the coalesced rebuild.
+  set asks for the coalesced rebuild. Matching is incremental (1.11.1; Dyre,
+  2026-11-30: "Yes, patch it", as cities show hundreds of plates): each find keeps
+  the targets it matches and each target a count of its finds, so an event matches
+  one find; the seen set and its signature are worked out once per change and shared
+  with the glow; a new target list (different names, IDs, or kinds) recounts once;
+  an event that changes no find (a player's plate) does nothing more. Target names
+  are lowercased once per list. Measured offline (old vs new, per plate event): 500
+  plates and 30 targets 4.4 ms vs 0.005 ms. Plate events stay synchronous (no
+  same-frame merge): the glow follows each event at once.
 - The glow: a gold `CheckButtonHilight` texture (ADD) on the button, shown while
   anything sought is seen, in combat too (Dyre, 2026-11-29: "Glow whenever near";
   he chose this over the first build, which in combat glowed only while the group

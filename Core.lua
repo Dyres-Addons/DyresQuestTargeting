@@ -400,6 +400,13 @@ function DQT.SanitizeDB(db)
     if type(db.ping) ~= "boolean" then
         db.ping = false
     end
+    -- "Keep my target in combat" (Dyre, 2026-11-30): on by default.
+    if type(db.keepTarget) ~= "boolean" then
+        db.keepTarget = true
+    end
+    if type(db.fadeInCombat) ~= "boolean" then
+        db.fadeInCombat = false
+    end
     db.added = SanitizeAdded(db.added)
     -- "Smart targeting mode" (author-approved, default on): rare, droppers, kills.
     if type(db.smartOrder) ~= "boolean" then

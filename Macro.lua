@@ -55,6 +55,13 @@ end
 -- toggle it off), in one line with a clause per kind (SecureCmdOptionParse
 -- takes the first clause whose conditions match).
 local CLEAR_LINE = "/cleartarget"
+-- "Keep my target in combat" (db.keepTarget; Dyre, 2026-11-30: "Yes, build it", an
+-- idea from Next and Polestar): first in each set, so a press in a fight with a live
+-- hostile target does nothing (no clear, no search, no marker, ping, or opener), and
+-- never drops that target or pulls a second mob. Out of combat, or with no live
+-- hostile target, the press runs as before. 39 bytes per set with the line break.
+DQT.KEEP_CONDITIONS = "[combat,exists,harm,nodead]"
+local STOP_LINE = "/stopmacro " .. DQT.KEEP_CONDITIONS
 local DEAD_LINE = "/targetlasttarget [dead]"
 local ATTACK_LINE = "/startattack [harm,nodead]"
 -- /use rather than /cast: one letter shorter. With no item of that name, it
@@ -133,8 +140,12 @@ local function TrailerLines(settings)
     return lines
 end
 
--- The longest name that always fits, whatever the settings: every fixed line,
--- the longest opener, and one /targetexact line.
+-- The longest name that always fits with every option but "Keep my target in combat"
+-- at its longest: every fixed line, the longest opener, and one /targetexact line. The
+-- stop line is left out on purpose: with it, the longest name would drop from 66 to 27
+-- letters, and saved hit list names longer than that would be lost on load
+-- (SanitizeAdded). With every option at its longest and the stop line on, a name over
+-- 27 letters can show under "Not targeted (no room)"; with a usual opener it fits.
 function DQT.MaxNameLength()
     local fixed = {CLEAR_LINE}
     local longest = {mark = true, mobMarker = DQT.MARKER_MAX, npcMarker = DQT.MARKER_MAX, ping = true,
@@ -170,8 +181,8 @@ function DQT.GroupLimit()
     return DQT.BUTTON_LIMIT - 1
 end
 
-local function GroupBody(names, trailer)
-    local lines = {CLEAR_LINE}
+local function GroupBody(names, trailer, keep)
+    local lines = keep and {STOP_LINE, CLEAR_LINE} or {CLEAR_LINE}
     for index, target in ipairs(names) do
         lines[#lines + 1] = TargetLine(target, index > 1)
     end
@@ -196,7 +207,8 @@ function DQT.PackGroups(targets, settings, limit, maxGroups)
         end
     end
     local trailer = TrailerLines(settings)
-    local fixed = #CLEAR_LINE + 1 + #table.concat(trailer, "\n")
+    local keep = settings.keepTarget == true
+    local fixed = #CLEAR_LINE + 1 + #table.concat(trailer, "\n") + (keep and #STOP_LINE + 1 or 0)
     local groups, kept, dropped = {}, {}, {}
     local current, used
     -- Strict order: once a name does not fit in the last group, every later name is
@@ -231,7 +243,7 @@ function DQT.PackGroups(targets, settings, limit, maxGroups)
     end
     local result = {groups = {}, kept = kept, dropped = dropped}
     for index, names in ipairs(groups) do
-        result.groups[index] = {body = GroupBody(names, trailer), names = names}
+        result.groups[index] = {body = GroupBody(names, trailer, keep), names = names}
     end
     if #result.groups == 0 then
         result.groups[1] = {body = NOTHING_BODY, names = {}}
@@ -457,6 +469,9 @@ local RIGHT_CLICKS = {
     ["shift-macrotext2"] = "/dqt remove",
 }
 local BUTTON_SIZE = 36
+-- The key text: points added to its font object's size, and its outline (no MONOCHROME).
+local KEY_FONT_GROW = 0
+local KEY_FONT_FLAGS = "OUTLINE, THICKOUTLINE"
 local BUTTON_WIDGET_KEY = "button"
 local BUTTON_TITLE = "Target button"
 -- Left of the Quest Target box's default place (Box.lua DEFAULT_POINT).
@@ -471,6 +486,16 @@ local BUTTON_SCALE = {min = 50, max = 200, step = 5, default = 100}
 -- protected, so it changes in combat too.
 local BUTTON_OPACITY = {min = 0, max = 100, step = 5, default = 80}
 local MOUSEOVER_OPACITY = 80
+-- "Fade in combat" (Dyre, 2026-11-30: "Add an option to DQT to fade to 20% opacity in
+-- combat"; then "it should apply to both the button and the targeting list panel"):
+-- at most this in combat, for the button and the Target Box (Box.lua ApplyBoxAlpha);
+-- above 0, so the button is never clicked unseen. The mouse-over, glow, and unlocked
+-- rules still win.
+DQT.COMBAT_FADE_OPACITY = 20
+-- Set at PLAYER_REGEN_DISABLED and _ENABLED: InCombatLockdown is not yet true while
+-- PLAYER_REGEN_DISABLED is handled. Read at creation for a /reload in combat, also with
+-- UnitAffectingCombat, since the lockdown may not have started while the UI loads.
+local inCombat = false
 local GOLD = {1, 0.82, 0}
 
 local button
@@ -507,6 +532,11 @@ local function UpdateKeyLabel()
 end
 
 -- The opacity the button shows now, 0 to 1 (BUTTON_OPACITY's rule).
+-- Whether "Fade in combat" applies now (the target button and the Target Box).
+function DQT.CombatFade()
+    return inCombat and DQT.db ~= nil and DQT.db.fadeInCombat == true
+end
+
 function DQT.TargetButtonAlpha()
     local widget = DQT.targetButton
     if not button or not widget then
@@ -520,6 +550,9 @@ function DQT.TargetButtonAlpha()
     if type(opacity) ~= "number" then
         opacity = BUTTON_OPACITY.default
     end
+    if DQT.CombatFade() then
+        opacity = math.min(opacity, DQT.COMBAT_FADE_OPACITY)
+    end
     if button.hovered or DQT.TargetButtonGlowing() then
         opacity = math.max(opacity, MOUSEOVER_OPACITY)
     end
@@ -531,6 +564,7 @@ local function ApplyButtonAlpha()
         button:SetAlpha(DQT.TargetButtonAlpha())
     end
 end
+DQT.ApplyButtonAlpha = ApplyButtonAlpha
 
 local function ShowButtonTooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -579,6 +613,8 @@ local function Apply()
         writtenCount = #groups
         button:SetAttribute("dqt-groups", #groups)
         button:SetAttribute("dqt-next", 1)
+        -- The wrap holds the set while the stop line would stop the press.
+        button:SetAttribute("dqt-keep", groups[1].body:sub(1, #STOP_LINE + 1) == STOP_LINE .. "\n" or nil)
         button:SetAttribute(TARGET_ATTRIBUTE, groups[1].body)
         writtenGroups, pendingGroups = groups, nil
         InstallCycleWrap()
@@ -1332,7 +1368,24 @@ function DQT.CreateTargetButton()
         border:SetBackdropBorderColor(GOLD[1], GOLD[2], GOLD[3])
     end
     button.hotKey = button:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmallGray")
-    button.hotKey:SetPoint("TOPRIGHT", -2, -3)
+    -- The icon's darkest corner (Dyre, 2026-11-30: "move our keybind indicator on the
+    -- button to one of the lower corners, where the button is dark"; measured on the
+    -- icon, mean brightness 41 of 255 bottom right, 55 bottom left, 128 top left).
+    -- The same inset as before, mirrored, so it stays inside the gold edge.
+    button.hotKey:SetPoint("BOTTOMRIGHT", -2, 3)
+    -- Bold (Dyre, 2026-11-30: "Just make the font bold"; the grey monochrome text looked
+    -- thin). A font has no bold flag, so: the object's own font file (each language's
+    -- glyphs), a smooth thick outline, and white. The size stays the object's own
+    -- (Dyre, 2026-11-30: "shrink the font size a touch, keeping the darker weight";
+    -- one point larger made long keys such as Shift-Ctrl-T too wide).
+    local file, size = button.hotKey:GetFont()
+    if file and size then
+        button.hotKey:SetFont(file, size + KEY_FONT_GROW, KEY_FONT_FLAGS)
+    end
+    button.hotKey:SetTextColor(1, 1, 1)
+    -- A long key is cut ("...") inside the button, not drawn over its gold edge.
+    button.hotKey:SetWidth(BUTTON_SIZE - 4)
+    button.hotKey:SetJustifyH("RIGHT")
     CreateGlow()
     StartLiveScan()
     button:SetScript("OnEnter", function(self)
@@ -1346,7 +1399,23 @@ function DQT.CreateTargetButton()
         GameTooltip:Hide()
     end)
     button:RegisterEvent("UPDATE_BINDINGS")
-    button:SetScript("OnEvent", function()
+    button:RegisterEvent("PLAYER_REGEN_DISABLED")
+    button:RegisterEvent("PLAYER_REGEN_ENABLED")
+    inCombat = InCombatLockdown() == true
+        or (type(UnitAffectingCombat) == "function" and UnitAffectingCombat("player") == true)
+    -- The Target Box may be made first, before this read.
+    if DQT.ApplyBoxAlpha then
+        DQT.ApplyBoxAlpha()
+    end
+    button:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
+            inCombat = event == "PLAYER_REGEN_DISABLED"
+            ApplyButtonAlpha()
+            if DQT.ApplyBoxAlpha then
+                DQT.ApplyBoxAlpha()
+            end
+            return
+        end
         UpdateKeyLabel()
         DQT.UpdateBox()
     end)
@@ -1448,6 +1517,9 @@ end
 -- player did not have before (a live target already there cannot be told from a find,
 -- so that counts as a miss), else on to the next group, wrapping. One group: nothing.
 -- While a probe holds the button, dqt-groups is 0 or the cycle probe's count is set.
+-- "Keep my target in combat" (dqt-keep): when the stop line would stop the press (the
+-- same conditions, read before the press), the pre-snippet returns nothing, so the
+-- post-snippet does not run and the counter stays: the next press runs the same set.
 DQT.CYCLE_GROUP_PRE = [[
     if down or button ~= "LeftButton" then
         return
@@ -1457,6 +1529,9 @@ DQT.CYCLE_GROUP_PRE = [[
     end
     local count = self:GetAttribute("dqt-groups") or 0
     if count < 2 then
+        return
+    end
+    if self:GetAttribute("dqt-keep") and SecureCmdOptionParse("]] .. DQT.KEEP_CONDITIONS .. [[ hold") then
         return
     end
     local index = self:GetAttribute("dqt-next") or 1
@@ -1541,46 +1616,121 @@ local function ReadFind(unit)
     return {guid = guid, id = id, lname = lname}
 end
 
--- Drops the finds of a unit that died: by GUID, or by name for finds kept by name.
-local function DropGuid(guid, lname)
-    for key, find in pairs(finds) do
-        if (guid and find.guid == guid) or (lname and not find.guid and find.lname == lname) then
-            finds[key] = nil
-        end
-    end
-end
+-- Incremental matching (1.11.1; Dyre, 2026-11-30: "Yes, patch it"; a city can show
+-- hundreds of plates). Each find keeps the targets it matches (`hits`), and each
+-- target a count of the finds that match it, so an event matches one find against
+-- the targets, not every find against every target. The seen set is the targets
+-- with a count above 0. A new target list recounts in full, once.
+local scanIndex = {}
+local scanTargets
+local scanIndexKey = ""
+local hitCount = {}
+local nameCount = {}
+local seenCache, seenKeyCache
 
 -- A target the find matches: its NPC ID, else its name as the targeting line finds
 -- it (an exact name whole, a similar name, /tar, anywhere in the unit's name).
-local function Matches(find, target)
-    if find.id and target.id == find.id then
+-- entry: a scanIndex entry, its name lowercased once.
+local function Matches(find, entry)
+    if find.id and entry.id == find.id then
         return true
     end
     if not find.lname then
         return false
     end
-    local wanted = target.name:lower()
-    if target.exact then
-        return find.lname == wanted
+    if entry.exact then
+        return find.lname == entry.lname
     end
-    return find.lname:find(wanted, 1, true) ~= nil
+    return find.lname:find(entry.lname, 1, true) ~= nil
 end
 
--- The targets seen now, by lowercased name.
-function DQT.SeenSet(targets)
-    local seen = {}
-    if next(finds) == nil then
-        return seen
-    end
-    for _, target in ipairs(targets or {}) do
-        for _, find in pairs(finds) do
-            if Matches(find, target) then
-                seen[target.name:lower()] = true
-                break
-            end
+local scanWork = 0
+
+local function MatchFind(find)
+    scanWork = scanWork + 1
+    local hits
+    for index, entry in ipairs(scanIndex) do
+        if Matches(find, entry) then
+            hits = hits or {}
+            hits[#hits + 1] = index
         end
     end
-    return seen
+    return hits
+end
+
+-- step: 1 for a find that came, -1 for one that left.
+local function Count(hits, step)
+    for _, index in ipairs(hits) do
+        local before = hitCount[index] or 0
+        local after = before + step
+        hitCount[index] = after > 0 and after or nil
+        if (before > 0) ~= (after > 0) then
+            local lname = scanIndex[index].lname
+            local names = (nameCount[lname] or 0) + step
+            nameCount[lname] = names > 0 and names or nil
+            seenCache = nil
+        end
+    end
+end
+
+-- The index for targets (DQT.allTargets by default). The same list, or one with the
+-- same names, IDs, and kinds, keeps the counts.
+local function SyncIndex(targets)
+    targets = targets or DQT.allTargets or {}
+    if targets == scanTargets then
+        return
+    end
+    scanTargets = targets
+    local parts = {}
+    for index, target in ipairs(targets) do
+        parts[index] = tostring(target.name) .. "\t" .. tostring(target.id) .. "\t" .. tostring(target.exact == true)
+    end
+    local key = table.concat(parts, "\n")
+    if key == scanIndexKey then
+        return
+    end
+    scanIndexKey = key
+    scanIndex = {}
+    for index, target in ipairs(targets) do
+        scanIndex[index] = {lname = tostring(target.name):lower(), id = target.id, exact = target.exact}
+    end
+    hitCount, nameCount, seenCache = {}, {}, nil
+    for _, find in pairs(finds) do
+        find.hits = MatchFind(find)
+        if find.hits then
+            Count(find.hits, 1)
+        end
+    end
+end
+
+-- Puts find (or nil) at key and counts it. False when there was nothing to change.
+local function SetFind(key, find)
+    local old = finds[key]
+    if old == nil and find == nil then
+        return false
+    end
+    if old and old.hits then
+        Count(old.hits, -1)
+    end
+    if find then
+        find.hits = MatchFind(find)
+        if find.hits then
+            Count(find.hits, 1)
+        end
+    end
+    finds[key] = find
+    return true
+end
+
+-- Drops the finds of a unit that died: by GUID, or by name for finds kept by name.
+local function DropGuid(guid, lname)
+    local changed = false
+    for key, find in pairs(finds) do
+        if (guid and find.guid == guid) or (lname and not find.guid and find.lname == lname) then
+            changed = SetFind(key, nil) or changed
+        end
+    end
+    return changed
 end
 
 local function SeenKey(seen)
@@ -1592,12 +1742,54 @@ local function SeenKey(seen)
     return table.concat(names, "\n")
 end
 
+-- The seen set (do not change it) and its signature, worked out once per change.
+local function CurrentSeen(targets)
+    SyncIndex(targets)
+    if not seenCache then
+        seenCache = {}
+        for lname in pairs(nameCount) do
+            seenCache[lname] = true
+        end
+        seenKeyCache = SeenKey(seenCache)
+    end
+    return seenCache, seenKeyCache
+end
+
+-- The targets seen now, by lowercased name (a copy).
+function DQT.SeenSet(targets)
+    local seen = {}
+    for lname in pairs((CurrentSeen(targets))) do
+        seen[lname] = true
+    end
+    return seen
+end
+
+-- For tests: how many finds were matched against the targets so far.
+function DQT.ScanWork()
+    return scanWork
+end
+
+-- For tests: every find matched against every target, as the scan did before 1.11.1.
+function DQT.SeenSetFull(targets)
+    local seen = {}
+    for _, target in ipairs(targets or DQT.allTargets or {}) do
+        local entry = {lname = tostring(target.name):lower(), id = target.id, exact = target.exact}
+        for _, find in pairs(finds) do
+            if Matches(find, entry) then
+                seen[entry.lname] = true
+                break
+            end
+        end
+    end
+    return seen
+end
+
 -- Found mob first (Dyre, 2026-11-29: "the glow makes a promise"): the seen targets
 -- move to the most wanted end, in their own order, so the button's group 1 starts
 -- with the most wanted seen mob. Returns the button's order and the seen set.
 function DQT.SeenFirst(targets)
-    local seen = DQT.SeenSet(targets)
-    seenSignature = SeenKey(seen)
+    local seen
+    seen, seenSignature = CurrentSeen(targets)
     if next(seen) == nil then
         return targets, seen
     end
@@ -1622,51 +1814,60 @@ UpdateGlow = function()
     if not glow then
         return
     end
-    local seen = DQT.SeenSet(DQT.allTargets)
+    local seen = CurrentSeen()
     glow:SetShown(next(seen) ~= nil and button:IsShown() and not probe)
     ApplyButtonAlpha()
 end
 
 local function FindsChanged()
-    if SeenKey(DQT.SeenSet(DQT.allTargets)) ~= seenSignature then
+    local _, key = CurrentSeen()
+    if key ~= seenSignature then
         DQT.RequestRefresh()
     end
     UpdateGlow()
 end
 
-local function KeepFind(find, unit)
+local function KeepFind(find)
     local key = find.guid and ("guid:" .. find.guid) or ("name:" .. find.lname)
     findStamp = findStamp + 1
     local stamp = findStamp
     find.stamp = stamp
-    finds[key] = find
+    SetFind(key, find)
     C_Timer.After(FIND_EXPIRY, function()
         if finds[key] and finds[key].stamp == stamp then
-            finds[key] = nil
+            SyncIndex()
+            SetFind(key, nil)
             FindsChanged()
         end
     end)
 end
 
+-- An event that changes no find (a player's plate, an empty target read) does no
+-- more work.
 local function OnLiveScanEvent(_, event, unit)
+    SyncIndex()
+    local changed = event == "PLAYER_REGEN_DISABLED"
     if event == "NAME_PLATE_UNIT_ADDED" then
-        finds["plate:" .. tostring(unit)] = ReadFind(unit)
+        changed = SetFind("plate:" .. tostring(unit), (ReadFind(unit)))
     elseif event == "NAME_PLATE_UNIT_REMOVED" then
-        finds["plate:" .. tostring(unit)] = nil
+        changed = SetFind("plate:" .. tostring(unit), nil)
     elseif event == "UPDATE_MOUSEOVER_UNIT" or event == "PLAYER_TARGET_CHANGED" then
         local token = event == "UPDATE_MOUSEOVER_UNIT" and "mouseover" or "target"
         local find, dead, guid, lname = ReadFind(token)
         if find then
-            KeepFind(find, token)
+            KeepFind(find)
+            changed = true
         elseif dead then
-            DropGuid(guid, lname)
+            changed = DropGuid(guid, lname)
         end
     elseif event == "UNIT_DIED" then
         if not DQT.IsSecret(unit) then
-            DropGuid(unit)
+            changed = DropGuid(unit)
         end
     end
-    FindsChanged()
+    if changed then
+        FindsChanged()
+    end
 end
 
 StartLiveScan = function()

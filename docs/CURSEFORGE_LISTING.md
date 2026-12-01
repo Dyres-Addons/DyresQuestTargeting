@@ -36,6 +36,7 @@ file is under CurseForge's 2 MB limit.
 | --- | --- | --- |
 | artwork/screenshots/quest-mob-skulled.png | One press finds your quest mob | Can't see the bear in that dark forest? Neither could I. One press of the target button found a Grizzled Thistle Bear for my quest and put a skull on it. |
 | artwork/screenshots/target-button-and-box.png | The target button and the Target Box | The Target Box shows who the button looks for, most wanted first, with drop rates. Press the button or its key, and you target the best one near you. |
+| artwork/screenshots/target-button-glow.png | The button glows when your mob is close | When a mob you're after has a nameplate up, the target button glows gold. Here it's following my Polestar step for Murloc Gills, and the Target Box lists every murloc that drops them. |
 | artwork/screenshots/hit-list-add.png | Add any mob to your hit list | Click the plus with no target and type a name. The target button then looks for that mob or NPC too, even when no quest needs it. |
 | artwork/screenshots/hit-list-npc-marked.png | NPCs get a green triangle | With Onu on my hit list, one press found the NPC and put a green triangle over it. Quest mobs get a skull. |
 | artwork/screenshots/settings-targeting.png | Settings: targeting | Size the target button, pick your markers, choose what to do on a mob, and pick which quest helper or leveling guide it follows. |

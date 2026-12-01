@@ -91,6 +91,43 @@ local GREY_CODE = "|cff9d9d9d"
 local GOLD_CODE = "|cffffd100"
 
 local box, header, objectiveRow, rows, footer, insertLine, strip, input
+-- "Fade in combat" (Macro.lua DQT.CombatFade): the mouse over the box, or any part of
+-- it, shows its own opacity, so it can be read and used.
+local boxHovered = false
+
+-- The box's opacity now: its setting, at most COMBAT_FADE_OPACITY while the fade
+-- applies, unless the mouse is over it or frames are unlocked. Also the toolkit's
+-- onOpacity, so a slider change or a lock keeps the fade.
+function DQT.ApplyBoxAlpha()
+    if not box or type(box.GetSetting) ~= "function" then
+        return
+    end
+    local opacity = box:GetSetting("opacity")
+    if type(opacity) ~= "number" then
+        return
+    end
+    local toolkit = DQT.Toolkit()
+    local unlocked = toolkit and type(toolkit.IsLocked) == "function" and not toolkit.IsLocked()
+    if DQT.CombatFade() and not boxHovered and not unlocked then
+        opacity = math.min(opacity, DQT.COMBAT_FADE_OPACITY)
+    end
+    box:SetAlpha(opacity / 100)
+end
+
+-- Every part of the box that takes the mouse, and a motion-only cover under them all:
+-- the gaps between rows send OnLeave too, and IsMouseOver decides (as the toolkit's
+-- bars, Widgets.lua HookHover). Hooks, so each part keeps its own tooltip.
+local function SetBoxHovered(on)
+    if boxHovered ~= on then
+        boxHovered = on
+        DQT.ApplyBoxAlpha()
+    end
+end
+
+local function TrackHover(frame)
+    frame:HookScript("OnEnter", function() SetBoxHovered(true) end)
+    frame:HookScript("OnLeave", function() SetBoxHovered(box:IsMouseOver() == true) end)
+end
 -- The rows that can be dragged, by list ("added": the hit list; "targets": the
 -- quest's targets), top to bottom, each with its offset from the box's top (for
 -- the drop place); dragRows.line is the row height.
@@ -316,6 +353,8 @@ local function Row(parent, template)
     row:RegisterForDrag("LeftButton")
     row:SetScript("OnDragStart", StartReorder)
     row:SetScript("OnDragStop", StopReorder)
+    TrackHover(row)
+    TrackHover(row.remove)
     row:SetScript("OnClick", function(self)
         if self.section then
             ToggleSection(self.section)
@@ -785,10 +824,27 @@ function DQT.UpdateBox()
     box:SetShown(wanted)
 end
 
+-- The keys bound to a button's actions, one grey line each (Dyre, 2026-11-30: "Add the
+-- keybind to the tooltip for the + and clear and re-sync buttons"). An action with
+-- no key adds no line. self.keys: a list of {binding name, label}.
+local function AddKeyLines(self)
+    if type(self.keys) ~= "table" or type(GetBindingKey) ~= "function" then
+        return
+    end
+    for _, entry in ipairs(self.keys) do
+        local key = GetBindingKey(entry[1])
+        if type(key) == "string" and key ~= "" then
+            local text = type(GetBindingText) == "function" and GetBindingText(key) or key
+            GameTooltip:AddLine(entry[2] .. ": " .. text, 0.6, 0.6, 0.6)
+        end
+    end
+end
+
 local function ShowTip(self)
     if type(GameTooltip) == "table" then
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(self.tip, 1, 1, 1, 1, true)
+        AddKeyLines(self)
         GameTooltip:Show()
     end
 end
@@ -802,6 +858,7 @@ local function Icon(texture, tip)
     button.tip = tip
     button:SetScript("OnEnter", ShowTip)
     button:SetScript("OnLeave", HideFull)
+    TrackHover(button)
     return button
 end
 
@@ -843,6 +900,17 @@ function DQT.CreateBox()
         header:SetBackdrop(HEADER_BACKDROP)
     end
     header:SetScript("OnEnter", ShowHeader)
+    TrackHover(header)
+    -- The cover: the mouse only, never clicks, so clicks still reach the world; at the
+    -- box's own level, under the rows, so their tooltips still show. Off while
+    -- unlocked (no fade then), so the toolkit's own mouse-over on the box works.
+    local cover = CreateFrame("Frame", nil, frame)
+    cover:SetAllPoints()
+    cover:SetFrameLevel(frame:GetFrameLevel())
+    cover:SetMouseClickEnabled(false)
+    cover:SetMouseMotionEnabled(true)
+    TrackHover(cover)
+    frame.hoverCover = cover
     header.toggle:Hide()
     header.rate:Hide()
     header.remove:Hide()
@@ -861,8 +929,11 @@ function DQT.CreateBox()
     header.resync.icon:SetAllPoints()
     header.resync.icon:SetTexture(RESYNC_TEXTURE)
     header.resync.tip = ResyncTip()
+    header.resync.keys = {{"DQT_RESYNC", "Key"}}
     header.resync:SetScript("OnEnter", ShowTip)
     header.resync:SetScript("OnLeave", HideFull)
+    TrackHover(header.resync)
+    TrackHover(header.fold)
     header.resync:SetScript("OnClick", function() DQT.Resync() end)
     header.label:SetPoint("LEFT", header, "LEFT", PADDING - BORDER_INSET, 0)
     header.label:SetPoint("RIGHT", header.fold, "LEFT", -BUTTON_GAP, 0)
@@ -886,10 +957,13 @@ function DQT.CreateBox()
     footer.title.tip = HIT_LIST_TIP
     footer.title:SetScript("OnEnter", ShowTip)
     footer.title:SetScript("OnLeave", HideFull)
+    TrackHover(footer.title)
     footer.count = footer.title:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     footer.count:SetPoint("CENTER", footer.title, "CENTER", 0, 0)
     footer.add = Icon(EXPAND_TEXTURE, ADD_TIP)
     footer.clear = Icon(REMOVE_TEXTURE, CLEAR_TIP)
+    footer.add.keys = {{"DQT_ADD_TARGET", "Key"}, {"DQT_ADD_TARGET_EXACT", "Exact name key"}}
+    footer.clear.keys = {{"DQT_CLEAR_HIT_LIST", "Key"}}
     footer.add:SetFrameLevel(footer.title:GetFrameLevel() + 1)
     footer.clear:SetFrameLevel(footer.title:GetFrameLevel() + 1)
     -- The strip: the bars' dark fill without an edge (an edge does not fit
@@ -905,7 +979,12 @@ function DQT.CreateBox()
         point = DEFAULT_POINT, sizes = SIZES, sizeOrder = SIZE_ORDER, resetSizes = RESET_SIZES,
         measure = Measure,
         onLayout = Render,
-        onUnlock = function() DQT.UpdateBox() end,
+        onUnlock = function(_, unlocked)
+            frame.hoverCover:SetMouseMotionEnabled(not unlocked)
+            DQT.UpdateBox()
+            DQT.ApplyBoxAlpha()
+        end,
+        onOpacity = function() DQT.ApplyBoxAlpha() end,
     })
     -- Dragging the header or a footer icon moves the box too (Ctrl-drag while
     -- locked); a press that became a drag is not a click.

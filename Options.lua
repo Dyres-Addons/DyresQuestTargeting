@@ -404,6 +404,20 @@ function DQT.InitializeOptions()
                 .. NOT_WITH_MACRO})
     Needs(buttonSliders.scale, DQT.UsesButton)
     Needs(buttonSliders.opacity, DQT.UsesButton)
+    -- Dyre, 2026-11-30: "Add an option to DQT to fade to 20% opacity in combat", then "it
+    -- should apply to both the button and the targeting list panel". Off by default;
+    -- only opacity changes, so no rebuild. Not greyed with the macro only: the box fades.
+    local fade = Proxy("DQT_FADE_IN_COMBAT", Settings.VarType.Boolean, "Fade in combat", false,
+        function() return DQT.db.fadeInCombat end,
+        function(value)
+            DQT.db.fadeInCombat = value == true
+            DQT.ApplyButtonAlpha()
+            if DQT.ApplyBoxAlpha then
+                DQT.ApplyBoxAlpha()
+            end
+        end)
+    Settings.CreateCheckbox(category, fade,
+        "The target button and the Target Box fade to 20% while you're in combat.")
     -- Author, 2026-11-28: "Mark targets"; the tooltip stays.
     Flag("DQT_MARK", "Mark targets", "mark", true,
         "Put a raid marker on the mob or NPC the target button finds, so it is easy to spot.")
@@ -431,6 +445,10 @@ function DQT.InitializeOptions()
         "What the target button does to a mob it finds: nothing, start attacking, or cast one of your spells, such as "
             .. "a low rank you tag mobs with. Only harmful spells with a cast time of 1 second or less are "
             .. "listed. Never on an NPC.")
+    -- Dyre, 2026-11-30: "Yes, build it" (an idea from Next and Polestar). Right after
+    -- the opener, which it guards: no second mob pulled in a fight.
+    Flag("DQT_KEEP_TARGET", "Keep my target in combat", "keepTarget", true,
+        "In a fight, pressing the target button while you have a living enemy targeted keeps that target.")
     Flag("DQT_SMART_ORDER", "Smart targeting mode", "smartOrder", true,
         "On (the default): the target button wants rare and named mobs first, then the mobs that drop the quest's "
             .. "items (highest drop rate first), then the mobs you kill for it. Off: the quest's own order. An "

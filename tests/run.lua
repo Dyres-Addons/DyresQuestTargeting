@@ -107,6 +107,8 @@ local function fixture(options)
     end}
     env.GetTime = function() return state.now end
     env.InCombatLockdown = function() return state.combat end
+    -- In combat while the UI loads (a /reload in a fight): the lockdown starts later.
+    env.UnitAffectingCombat = function(unit) return unit == "player" and (state.combat or options.fightAtLogin == true) end
     -- Key bindings: state.bindingKeys[action] is the key bound to it; the list holds
     -- the bindings the game knows, in order (Bindings.xml's names).
     state.bindingKeys = options.bindingKeys or {}
@@ -725,7 +727,19 @@ local function fixture(options)
         function frame:SetMouseMotionEnabled(value) self.mouseMotion = value == true end
         -- Text cut with "...": a test sets truncated.
         function frame:IsTruncated() return self.truncated == true end
-        function frame:CreateFontString() return newFrame("FontString", nil, self) end
+        function frame:CreateFontString(name, layer, template) return newFrame("FontString", nil, self, template) end
+        -- A font object's font, as GameFontStyles.xml gives it (the pinned source).
+        local TEMPLATE_FONTS = {
+            NumberFontNormalSmallGray = {"Fonts\\ARIALN.TTF", 12, "OUTLINE, THICKOUTLINE, MONOCHROME"},
+        }
+        function frame:GetFont()
+            local font = self.font or TEMPLATE_FONTS[self.template]
+            if font then return font[1], font[2], font[3] end
+        end
+        function frame:SetTextColor(...) self.textColor = {...} end
+        function frame:SetJustifyH(value) self.justifyH = value end
+        -- The mouse within the frame's area (a test sets mouseOver).
+        function frame:IsMouseOver() return self.mouseOver == true end
         function frame:CreateTexture() return newFrame("Texture", nil, self) end
         function frame:GetFontString()
             self.label = self.label or newFrame("FontString", nil, self)
@@ -820,6 +834,9 @@ local function fixture(options)
     if not options.realDefaults and (saved == nil or type(saved) == "table") then
         saved = saved or {}
         if saved.startHitListFolded == nil then saved.startHitListFolded = false end
+        -- And at the plain set text: "Keep my target in combat" (on by default) has its
+        -- own tests, which turn it on.
+        if saved.keepTarget == nil then saved.keepTarget = false end
     end
     env.DyresQuestTargetingDB = saved
     env.DyresToolkitDB = options.toolkitDB
@@ -1749,6 +1766,14 @@ test("target button: it shows its key, on the button and in its tooltip", functi
     local state = fixture({bindingKeys = {[BUTTON_BINDING] = "SHIFT-F"}})
     local button = state.env.DyresQuestTargetingButton
     equal(button.hotKey.text, "S-F", "the game's short form")
+    equal(button.hotKey.points[1][1], "BOTTOMRIGHT", "the icon's dark corner (Dyre)")
+    -- Bold (Dyre): the object's own font file and size, thick smooth outline, white.
+    equal(button.hotKey.font[1], "Fonts\\ARIALN.TTF", "the font object's file, for every language")
+    equal(button.hotKey.font[2], 12, "the font object's own size (Dyre: shrink a touch)")
+    equal(button.hotKey.font[3], "OUTLINE, THICKOUTLINE")
+    equal(table.concat(button.hotKey.textColor, ","), "1,1,1")
+    equal(button.hotKey.width, 32, "a long key is cut inside the gold edge")
+    equal(button.hotKey.justifyH, "RIGHT")
     state.env.GameTooltip = {lines = {}}
     local tip = state.env.GameTooltip
     function tip:SetOwner(owner) self.owner = owner end
@@ -1803,8 +1828,10 @@ test("settings: Target with, then the button's size and opacity lead the page; e
     equal(state.dqt.targetButton:GetSetting("scale"), 150, "the slider sizes the button")
     equal(list[3].setting.name, "Target button opacity")
     equal(list[3].setting.variable, "DYRE_DYRESQUESTTARGETING_BUTTON_OPACITY")
-    equal(list[4].setting.variable, "DQT_MARK", "no Reset row: then what the button does")
-    equal(list[4].setting.name, "Mark targets")
+    equal(list[4].setting.variable, "DQT_FADE_IN_COMBAT", "no Reset row: then the fade, next to opacity")
+    equal(list[4].setting.name, "Fade in combat")
+    equal(list[5].setting.variable, "DQT_MARK", "then what the button does")
+    equal(list[5].setting.name, "Mark targets")
     local off = fixture({saved = {enabled = false}})
     equal(off.said("DQT: Off: targeting does not change. /dqt on turns it back on."), true,
         "off at login: chat says how to turn it back on")
@@ -2984,6 +3011,23 @@ test("box: two footer icons, bottom right, with tooltips; they drag the box and 
     equal(tip.shown, false)
     clear.scripts.OnEnter(clear)
     equal(tip.text, "Clear the hit list.")
+    -- The bound keys, one grey line each (Dyre); no key, no line.
+    function tip:AddLine(text) self.lines[#self.lines + 1] = text end
+    tip.lines = {}
+    add.scripts.OnEnter(add)
+    equal(#tip.lines, 0, "no key bound: no key line")
+    state.bindingKeys.DQT_ADD_TARGET = "SHIFT-A"
+    state.bindingKeys.DQT_ADD_TARGET_EXACT = "CTRL-A"
+    state.bindingKeys.DQT_CLEAR_HIT_LIST = "SHIFT-C"
+    tip.lines = {}
+    add.scripts.OnEnter(add)
+    equal(tip.lines[1], "Key: Shift-A")
+    equal(tip.lines[2], "Exact name key: CTRL-A")
+    tip.lines = {}
+    clear.scripts.OnEnter(clear)
+    equal(tip.lines[1], "Key: Shift-C")
+    equal(#tip.lines, 1)
+    state.bindingKeys = {}
     -- Ctrl-drag on an icon moves the box, and does not also add.
     state.target = "Goretusk"
     state.env.IsControlKeyDown = function() return true end
@@ -5092,8 +5136,16 @@ local function withWrap(state)
     end
 end
 
+-- "Keep my target in combat": the stop line's conditions, in combat with a live hostile.
+local function keepHolds(state)
+    return state.combat == true and state.target ~= nil and not state.targetDead and not state.targetFriendly
+end
+
 local function readTarget(state)
     return function(text)
+        if text == "[combat,exists,harm,nodead] hold" then
+            return keepHolds(state) and "hold" or nil
+        end
         equal(text, "[@target,exists,nodead] live; [@target,exists] dead; none")
         if not state.target then return "none" end
         return state.targetDead and "dead" or "live"
@@ -5102,7 +5154,12 @@ end
 
 local function runMacroText(state, text)
     for line in (text .. "\n"):gmatch("(.-)\n") do
-        if line:find("^/dqt ") then
+        if line == "/stopmacro [combat,exists,harm,nodead]" then
+            if keepHolds(state) then
+                state.stopped = (state.stopped or 0) + 1
+                return
+            end
+        elseif line:find("^/dqt ") then
             state.slash(line:sub(6))
         elseif line == "/cleartarget" then
             state.target, state.targetDead = nil, nil
@@ -5662,6 +5719,106 @@ test("debug lists the groups, the counter, and the seen set; /dqt list stays the
     lacks(table.concat(state.messages, "\n"), "group", "no groups in the player's view")
 end)
 
+-- The seen set's names, sorted, for comparing.
+local function seenKey(seen)
+    local names = {}
+    for name in pairs(seen) do names[#names + 1] = name end
+    table.sort(names)
+    return table.concat(names, ",")
+end
+
+test("scan counts: random plates, reads, deaths, expiry, and list changes match a full recount", function()
+    local state, names = cyclingState({db = DB, focus = 101, quests = CONDOR_QUEST})
+    withUnits(state)
+    state.slash("add Wolf")
+    local condorId
+    for _, target in ipairs(state.dqt.current.kept) do
+        if target.name == "Dire Condor" then condorId = target.id end
+    end
+    equal(type(condorId), "number")
+    local pool = {
+        {guid = "Creature-1", id = 1, name = names[1]},
+        {guid = "Creature-2", id = 2, name = names[5]},
+        {guid = "Creature-3", id = 3, name = "Mangy Wolf"},
+        {guid = "Creature-4", id = condorId, name = "Odd Name"},
+        {guid = "Creature-5", id = 5, name = "Grunt"},
+        {guid = "Creature-6", id = 6, name = "Wolf"},
+        {guid = "Player-7", name = names[2], player = true},
+        {guid = "Creature-8", id = 8, name = names[12]},
+    }
+    math.randomseed(1130)
+    local checks = 0
+    for step = 1, 600 do
+        local roll = math.random(10)
+        local u = pool[math.random(#pool)]
+        local copy = {guid = u.guid, id = u.id, name = u.name, player = u.player, dead = math.random(6) == 1}
+        if roll <= 3 then
+            state.units["nameplate" .. math.random(6)] = copy
+            state.emit("NAME_PLATE_UNIT_ADDED", "nameplate" .. math.random(6))
+        elseif roll == 4 then
+            state.emit("NAME_PLATE_UNIT_REMOVED", "nameplate" .. math.random(6))
+        elseif roll == 5 then
+            state.units.mouseover = copy
+            state.emit("UPDATE_MOUSEOVER_UNIT")
+        elseif roll == 6 then
+            state.units.target = copy
+            state.emit("PLAYER_TARGET_CHANGED")
+        elseif roll == 7 then
+            state.emit("UNIT_DIED", u.guid)
+        elseif roll == 8 then
+            state.advance(math.random(2) == 1 and 31 or 1)
+        elseif roll == 9 then
+            -- A target list change: one name in or out of the hit list.
+            local name = names[math.random(#names)]
+            state.slash((math.random(2) == 1 and "remove " or "add_exact ") .. name)
+            state.advance(1)
+        else
+            state.emit("PLAYER_REGEN_DISABLED")
+        end
+        local full = seenKey(state.dqt.SeenSetFull())
+        equal(seenKey(state.dqt.SeenSet(state.dqt.allTargets)), full, "step " .. step)
+        equal(state.dqt.TargetButtonGlowing(), full ~= "", "the glow at step " .. step)
+        if full ~= "" then checks = checks + 1 end
+    end
+    equal(checks > 50, true, "the run saw mobs often")
+end)
+
+test("scan counts: a new target list recounts the finds already kept; equal lists keep the counts", function()
+    local state = fixture({db = DB, focus = 101, quests = CONDOR_QUEST})
+    withWrap(state)
+    withUnits(state)
+    plate(state, "nameplate1", {guid = "Creature-1", id = 99001, name = "Odd Beast"})
+    equal(state.dqt.TargetButtonGlowing(), false, "not sought yet")
+    state.slash("add Odd")
+    state.advance(1)
+    equal(state.dqt.TargetButtonGlowing(), true, "the plate up before counts")
+    equal(seenKey(state.dqt.SeenSet(state.dqt.allTargets)), "odd")
+    local work = state.dqt.ScanWork()
+    state.dqt.RequestRefresh()
+    state.advance(1)
+    equal(state.dqt.ScanWork(), work, "the same names: no recount")
+    state.slash("remove Odd")
+    state.advance(1)
+    equal(state.dqt.TargetButtonGlowing(), false)
+    equal(seenKey(state.dqt.SeenSet(state.dqt.allTargets)), "")
+end)
+
+test("scan counts: a player's plate and an empty read do no work and ask for no rebuild", function()
+    local state, names = cyclingState()
+    withUnits(state)
+    state.advance(1)
+    local work, timers = state.dqt.ScanWork(), #state.timers
+    state.units.nameplate1 = {guid = "Player-1", name = names[1], player = true}
+    state.emit("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    state.emit("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    state.emit("PLAYER_TARGET_CHANGED")
+    equal(state.dqt.ScanWork(), work, "no matching")
+    equal(#state.timers, timers, "no rebuild asked for")
+    -- A mob's plate: one find matched once.
+    plate(state, "nameplate2", {guid = "Creature-2", id = 2, name = names[1]})
+    equal(state.dqt.ScanWork(), work + 1)
+end)
+
 test("glow: the button shows at least 80% while it glows, then goes back to its setting", function()
     local state, names = cyclingState()
     withUnits(state)
@@ -5693,6 +5850,206 @@ test("glow: the button shows at least 80% while it glows, then goes back to its 
     equal(button.alpha, 0.8)
     state.emit("NAME_PLATE_UNIT_REMOVED", "nameplate2")
     equal(button.alpha, 0)
+end)
+
+-- Dyre, 2026-11-30: "Add an option to DQT to fade to 20% opacity in combat".
+test("fade in combat: off by default; on, 20% in combat unless glowing, hovered, or unlocked", function()
+    local state, names = cyclingState()
+    withUnits(state)
+    state.env.GameTooltip = {SetOwner = function() end, SetText = function() end, AddLine = function() end,
+        Show = function() end, Hide = function() end}
+    local button = state.env.DyresQuestTargetingButton
+    local opacity = state.settings.DYRE_DYRESQUESTTARGETING_BUTTON_OPACITY
+    local fade = state.settings.DQT_FADE_IN_COMBAT
+    equal(fade.default, false, "an option, off by default")
+    equal(state.env.DyresQuestTargetingDB.fadeInCombat, false)
+    -- Off: combat changes nothing.
+    state.combat = true
+    state.emit("PLAYER_REGEN_DISABLED")
+    equal(button.alpha, 0.8)
+    -- On, in combat: 20% at once, with no rebuild.
+    fade:SetValue(true)
+    equal(state.env.DyresQuestTargetingDB.fadeInCombat, true)
+    equal(button.alpha, 0.2)
+    -- An opacity under 20% keeps its own value.
+    opacity:SetValue(10)
+    equal(button.alpha, 0.1, "the setting, when lower")
+    opacity:SetValue(80)
+    -- The glow and the mouse still show 80% (the listing's promise).
+    plate(state, "nameplate1", {guid = "Creature-5", id = 5, name = names[2]})
+    equal(state.dqt.TargetButtonGlowing(), true)
+    equal(button.alpha, 0.8, "the glow wins over the fade")
+    state.emit("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    equal(button.alpha, 0.2)
+    button.scripts.OnEnter(button)
+    equal(button.alpha, 0.8, "the mouse wins over the fade")
+    button.scripts.OnLeave(button)
+    equal(button.alpha, 0.2)
+    state.toolkit.Unlock()
+    equal(button.alpha, 1, "unlocked: fully shown")
+    state.toolkit.Lock()
+    equal(button.alpha, 0.2)
+    -- Out of combat: the setting again.
+    state.combat = false
+    state.emit("PLAYER_REGEN_ENABLED")
+    equal(button.alpha, 0.8, "the setting after combat")
+    -- Off again in combat: the setting at once.
+    state.combat = true
+    state.emit("PLAYER_REGEN_DISABLED")
+    equal(button.alpha, 0.2)
+    fade:SetValue(false)
+    equal(button.alpha, 0.8)
+end)
+
+-- Dyre, 2026-11-30: "it should apply to both the button and the targeting list panel".
+test("fade in combat: the Target Box fades too; its own lower opacity stays; the mouse shows it", function()
+    local state = fixture()
+    local box = state.dqt.box
+    local opacity = state.settings.DYRE_DYRESQUESTTARGETING_BOX_OPACITY
+    local fade = state.settings.DQT_FADE_IN_COMBAT
+    opacity:SetValue(90)
+    equal(box.alpha, 0.9)
+    state.combat = true
+    state.emit("PLAYER_REGEN_DISABLED")
+    equal(box.alpha, 0.9, "off: combat changes nothing")
+    fade:SetValue(true)
+    equal(box.alpha, 0.2, "on, in combat: 20% at once")
+    opacity:SetValue(15)
+    equal(box.alpha, 0.15, "its own opacity, when lower")
+    opacity:SetValue(90)
+    equal(box.alpha, 0.2, "a slider change keeps the fade")
+    -- The mouse over any part: its own opacity, also across the gaps between parts.
+    box.mouseOver = true
+    box.hoverCover.scripts.OnEnter(box.hoverCover)
+    equal(box.alpha, 0.9, "the mouse shows it")
+    box.hoverCover.scripts.OnLeave(box.hoverCover)
+    equal(box.alpha, 0.9, "still over the box (a row took the mouse)")
+    local row
+    for _, child in ipairs(box.children) do
+        if child.kind == "Button" and child.scripts.OnLeave and child ~= box.hoverCover then
+            row = child
+            break
+        end
+    end
+    row.scripts.OnEnter(row)
+    box.mouseOver = false
+    row.scripts.OnLeave(row)
+    equal(box.alpha, 0.2, "the mouse left the box")
+    equal(box.hoverCover.mouseClicks, false, "the cover never takes clicks")
+    -- Unlocked: its own opacity; the cover steps aside.
+    state.toolkit.Unlock()
+    equal(box.alpha, 0.9, "unlocked: no fade")
+    equal(box.hoverCover.mouseMotion, false)
+    state.toolkit.Lock()
+    equal(box.alpha, 0.2)
+    equal(box.hoverCover.mouseMotion, true)
+    -- Combat ends: its own opacity.
+    state.combat = false
+    state.emit("PLAYER_REGEN_ENABLED")
+    equal(box.alpha, 0.9, "after combat")
+    state.combat = true
+    state.emit("PLAYER_REGEN_DISABLED")
+    equal(box.alpha, 0.2)
+    fade:SetValue(false)
+    equal(box.alpha, 0.9, "off in combat: at once")
+end)
+
+test("fade in combat: a /reload in combat starts faded; a bad saved value is off", function()
+    local state = fixture({saved = {fadeInCombat = true}, fightAtLogin = true})
+    local button = state.env.DyresQuestTargetingButton
+    equal(button.alpha, 0.2, "in combat at login")
+    equal(state.dqt.box.alpha, 0.2, "the Target Box too")
+    local bad = fixture({saved = {fadeInCombat = "yes"}})
+    equal(bad.env.DyresQuestTargetingDB.fadeInCombat, false)
+end)
+
+test("keep target: on by default, after the opener; the stop line starts each set only while on", function()
+    local real = fixture({quests = CONDOR_QUEST, focus = 101, realDefaults = true})
+    equal(real.env.DyresQuestTargetingDB.keepTarget, true, "on by default")
+    local order = {}
+    for _, object in ipairs(real.registered.initializers) do
+        if object.setting then order[#order + 1] = object.setting.variable end
+    end
+    local joined = table.concat(order, " ")
+    contains(joined, "DQT_OPENER DQT_KEEP_TARGET DQT_SMART_ORDER", "right after the opener")
+    equal(real.buttonText():sub(1, 52), "/stopmacro [combat,exists,harm,nodead]\n/cleartarget\n")
+    local repaired = fixture({saved = {keepTarget = "yes"}})
+    equal(repaired.env.DyresQuestTargetingDB.keepTarget, true, "repaired on load")
+    local state = fixture({quests = CONDOR_QUEST, focus = 101})
+    lacks(state.buttonText(), "/stopmacro", "off: no line")
+    local before = state.dqt.MaxNameLength()
+    local plain = state.buttonText()
+    state.settings.DQT_KEEP_TARGET:SetValue(true)
+    equal(state.buttonText(), "/stopmacro [combat,exists,harm,nodead]\n" .. plain, "on: first, before /cleartarget")
+    equal(#state.buttonText() - #plain, 39, "39 bytes per set")
+    equal(state.dqt.MaxNameLength(), before, "the longest name does not change with the setting")
+    -- The "! Target (DQT)" macro has it too (no wrap: the stop line alone).
+    state.settings.DQT_TARGET_WITH:SetValue("both")
+    equal(state.character[1].body:sub(1, 39), "/stopmacro [combat,exists,harm,nodead]\n")
+    state.settings.DQT_KEEP_TARGET:SetValue(false)
+    lacks(state.character[1].body, "/stopmacro")
+end)
+
+test("keep target: every set fits, with the line; a press in a fight with a live enemy keeps it and holds the set",
+        function()
+    local state, names = cyclingState({saved = {keepTarget = true}})
+    local groups = groupCount(state)
+    equal(groups >= 3, true)
+    local button = state.env.DyresQuestTargetingButton
+    for index = 1, groups do
+        local body = button:GetAttribute("dqt-group" .. index)
+        equal(body:sub(1, 39), "/stopmacro [combat,exists,harm,nodead]\n", "set " .. index)
+        equal(#body <= 255, true, "set " .. index .. " fits")
+    end
+    local plain = cyclingState()
+    equal(groupCount(plain) <= groups, true, "the line can cost a set more, never fewer")
+    -- Out of combat: the press runs and the set moves on.
+    state.target = "Some Wolf"
+    pressWrapped(state)
+    equal(nextGroup(state), 2, "out of combat, as before")
+    -- In combat with a live hostile target: nothing runs, the set stays.
+    state.combat = true
+    state.target, state.targetDead = "Some Wolf", nil
+    local text = button:GetAttribute("*macrotext1")
+    pressWrapped(state)
+    pressWrapped(state)
+    equal(state.stopped, 2, "the press stopped")
+    equal(state.target, "Some Wolf", "the target stays")
+    equal(nextGroup(state), 2, "held: no name skipped")
+    equal(button:GetAttribute("*macrotext1"), text, "nothing swapped")
+    -- In combat on a corpse or with no target: it runs and moves on.
+    state.targetDead = true
+    pressWrapped(state)
+    equal(nextGroup(state), 3, "a corpse: on to the next set")
+    state.target, state.targetDead = nil, nil
+    pressWrapped(state)
+    equal(nextGroup(state), groups >= 4 and 4 or 1, "no target: on")
+    -- A friendly target (an NPC) does not hold either.
+    state.target, state.targetFriendly = "Zenn Foulhoof", true
+    local at = nextGroup(state)
+    pressWrapped(state)
+    equal(nextGroup(state) ~= at, true, "an NPC: on")
+    state.targetFriendly = nil
+    -- A find in combat still sends the next press to set 1 (the reset after a hit).
+    state.target = nil
+    state.near = {}
+    for _, name in ipairs(names) do state.near[name] = true end
+    pressWrapped(state)
+    equal(state.target ~= nil, true, "found one")
+    equal(nextGroup(state), 1, "a find: back to set 1")
+    -- Now holding a live one: held at set 1.
+    pressWrapped(state)
+    equal(nextGroup(state), 1)
+end)
+
+test("keep target: off, the wrap never holds", function()
+    local state = cyclingState()
+    state.combat = true
+    state.target = "Some Wolf"
+    pressWrapped(state)
+    equal(nextGroup(state), 2)
+    equal(state.stopped, nil)
+    equal(state.env.DyresQuestTargetingButton:GetAttribute("dqt-keep"), nil)
 end)
 
 test("ping: off by default; on, one line after the marker where the client has /ping", function()
