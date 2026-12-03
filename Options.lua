@@ -498,7 +498,7 @@ function DQT.InitializeOptions()
     -- choice that is not stays listed, and counts as "Most Recent Focus".
     local activeGuide = Proxy("DQT_ACTIVE_GUIDE", Settings.VarType.String, "Active guide", "recent",
         function() return DQT.db.activeGuide end,
-        function(value) DQT.SelectGuide(value) end)
+        function(value) DQT.SelectGuide(value, true) end)
     Dropdown(activeGuide, function()
         local container = Settings.CreateControlTextContainer()
         for _, key in ipairs(DQT.ACTIVE_GUIDE_ORDER) do

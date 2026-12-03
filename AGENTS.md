@@ -233,6 +233,19 @@ prefix `DQT:`. Listings say plainly that it is for WoW: Forever.
   objectives (matched by item name), and, for a complete quest,
   `Quest.finishedBy` (up to 2 turn-in NPCs). An older contract is not used.
   NPC names containing "UNUSED" (QuestieDB placeholders) are skipped.
+- The client's own NPC names (Dyre, 2026-12-01: "yes, build option 2", after
+  yshinar's frFR report): `DQT.ClientNpcName(id)` reads the first line of the
+  creature's tooltip, `C_TooltipInfo.GetHyperlink("unit:Creature-0-0-0-0-<id>-0")`
+  (TooltipInfoDocumentation: SecretArguments AllowedWhenUntainted; the link is DQT's
+  own text), as Zygor's Localizers.lua does. Only creatures the client knows (seen or
+  cached) answer; found names are kept for the session, misses asked again at a later
+  rebuild; a secret, empty, or "Retrieving" line is no name. Order: QuestieDB NPCs
+  (the client's name, else QuestieDB's; kill objectives match the text on either),
+  Zygor (its translation, the client's, then the rules below), Polestar (its name while
+  Native, the client's, QuestieDB's, the goal's text). RestedXP keeps
+  `GetCreatureName`. Without C_TooltipInfo (not checked on Classic Era), nothing
+  changes. Item names are not translated (QuestieDB's item names are matched to item
+  objectives as before).
 - The best droppers (author-approved): with Questie loaded, each item's
   droppers are ranked by Questie's drop rate (`QuestieDB.GetItemDroprate`,
   its tooltip data: a Questie correction, then private-server, then Wowhead;
@@ -318,9 +331,16 @@ not a public API. Zygor is a paid AddOn: tests mock only its fields.
   (author-approved: "incomplete" only would miss the droppers). Kill
   goals: `goal.targets` ({name, id} pairs) or `goal.target`; `goal.mobs`
   ({name, id, pl}) on any goal but "avoid" (the "from" line and the "|from"
-  tag); `goal.npc` on talk, clicknpc, accept, and turnin goals. A plural goal
+  tag); `goal.npc` on talk, clicknpc, accept, and turnin goals. The guide's
+  names are English; with an NPC ID, the name is Zygor's own
+  `ZGV.Localizers:GetTranslatedNPC(id)` when its third return (`found`) is set
+  (the tooltip's name, else Zygor's data for the language), as Zygor targets
+  (ActionBar.lua:586-598); a "Retrieving" or secret name is none, and the call
+  is in `pcall` (lead review, 2026-12-01: it scans a tooltip deep in Zygor,
+  Localizers.lua:15-16; an error is no translation). Dyre, 2026-12-01, after yshinar (frFR) reported a
+  friendly NPC Zygor found and DQT missed: "that's a good fix anyway". Otherwise a plural goal
   (`goal.plural`) has a plural name, so its name is QuestieDB's for the ID,
-  or none (author-approved). One line per name, at its most important place; all
+  or none (author-approved), and any other keeps the guide's name. One line per name, at its most important place; all
   `/targetexact`. Sources "kill" and "talk" ("talk to"; not said as a
   completed objective, as a turn-in).
 - A step that names no one falls back to the quest focus. Title: the first
@@ -555,7 +575,11 @@ dqt-polestar-notes.md.
   mob, the accept, talk, and turn-in NPCs (as Polestar's own button). Then, less wanted,
   the kill lines of "While you're here" (empty while Polestar's own setting is off), as
   QuestTrail's "on the way"; no DQT sub-switch. Name: `Polestar.Names.Npc` (the client's
-  language), then QuestieDB, then the goal's text. Smart mode: rare mobs first.
+  language), then QuestieDB, then the goal's text. Not `Names.Npc` when
+  `Names.Native()` is false (Polestar's Language setting shows another language than
+  the client's, Core/Names.lua 44-48, 408), since `/targetexact` needs the client's;
+  Polestar then has no name in the client's language (its learned names count only
+  while Native), so `DQT.ClientNpcName` comes next. Smart mode: rare mobs first.
 - TomTom: while Polestar's step leads (`guideFocus` "pst", or the quest via Polestar),
   DQT points nothing: Polestar mirrors its own target to TomTom (`nav.tomtom`, on by
   default; Nav/Bridges.lua), and two arrows would fight. Its `nav.followTomTom` is off
@@ -609,6 +633,11 @@ client). Questie 12.9.0's `FocusQuest` also sets the game's focus
   fold button, shown only while a guide is chosen), `/dqt resync`, and the key
   binding "Re-sync with your active guide". It makes the guide the latest focus and
   pushes its quest again. Choosing a guide in the setting does the same, silently.
+  Both also point TomTom at the step at once (Dyre, 2026-12-02: re-sync "does not
+  update the TomTom arrow"), when "Point TomTom at the focused quest" is on: the old
+  DQT waypoint is removed, then `PointTomTom` runs forced (`pointNow`). Without it, a
+  guide's first step counted as restored (`restoring`, no point) and a step key seen
+  before did not point again. A profile copy (`ApplyProfile`) does not point.
 
 ### With Questie installed (built; author-approved, both default off)
 
@@ -1594,8 +1623,9 @@ this (assuming it takes, let's say 4 macros to fit everything) 1, 2, 1, 2, 3, 1,
   commands, missing APIs, and mixed installs as expected failures with concise
   feedback prefixed `DQT:`.
 - Never prompt or open popups in combat. Never swallow errors with blanket
-  `pcall` handlers or replace the error handler. The one exception: a diagnostic
-  that reports its own failure in chat (`/dqt button_probe`).
+  `pcall` handlers or replace the error handler. The exceptions: a diagnostic
+  that reports its own failure in chat (`/dqt button_probe`), and the one call
+  into Zygor's `GetTranslatedNPC` (an error there is no translation).
 - Repair saved settings on load so a damaged or older table cannot break DQT.
 - Startup is driven by Core at `PLAYER_LOGIN`; never rely on event handler
   order between files.

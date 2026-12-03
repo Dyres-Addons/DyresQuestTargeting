@@ -122,6 +122,17 @@ With `/dqt debug` for details:
     marker switch reads "Mark targets"; the headings read "Integrations" and
     "Target Box"; no tooltip says "Experimental"; "Key Bindings" is last. No on/off switch: with
     `/dqt off`, `/reload` says "/dqt on turns it back on".
+52. Names in the client's language (Dyre, 2026-12-01; after yshinar's frFR report).
+    (a) On a non-English client (or one with Zygor's NPC names for it), follow a Zygor
+    talk step (Thunder Bluff, "talk Auld Stonespire##4451"): `/dqt list` shows the
+    translated name, and a press targets and marks him. (b) A Zygor kill step: its mobs
+    appear translated. (c) On an English client nothing changes. (d) Polestar with its
+    Language setting on another language than the client's: `/dqt list` shows
+    the client's, QuestieDB's, or the step's names, not Polestar's. (e) On a French
+    client, focus a quest whose mobs QuestieDB names in English: after you see one (or
+    after a /reload, once the client has it cached), `/dqt list` shows the French name
+    and a press targets it. (f) No Lua error on Classic Era (C_TooltipInfo may be
+    missing there).
 51. "Fade in combat" (Dyre, 2026-11-30; 1.11.1). It sits right under "Target button
     opacity", is off, and is not greyed with "Target with" Macro. (a) Turn it on, out
     of combat: the button and the Target Box keep their opacity. (b) Pull a mob: both

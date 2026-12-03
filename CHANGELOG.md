@@ -3,6 +3,14 @@
 Player-facing changes for each Dyre's Quest Targeting release, newest first. The
 release builder puts the matching section at the top of each release's notes.
 
+## 1.11.2
+### Fixes
+
+- With Zygor, the target button now finds mobs and NPCs on games that aren't in English. Before, DQT looked for the English name from Zygor's guide, so on a French game it missed NPCs like Auld Stonespire that Zygor's own buttons found. Now it uses the same name Zygor does, in your game's language. Thanks to yshinar on CurseForge.
+- DQT now asks your game for a mob's or NPC's name whenever your game knows it, for example once you've seen it nearby. On games that aren't in English, it often used QuestieDB's English name before, which the target button couldn't find. This works for quests you focus and for every guide.
+- With Polestar set to show a different language than your game, DQT no longer uses Polestar's names, which the target button couldn't find. It asks your game for the name instead, then QuestieDB, then the step's own text.
+- With "Point TomTom at the focused quest" on, picking a guide under "Active guide" or pressing Re-sync now moves the TomTom arrow to that guide's step right away. Before, the arrow stayed on the old guide's step.
+
 ## 1.11.1
 
 ### Features

@@ -372,7 +372,9 @@ local function fixture(options)
                 GetWhileHereList = function() return pst.here or {} end,
                 AlongGoal = function(step, index) return (pst.along or {})[step .. ":" .. index] end,
             },
-            Names = {Npc = function(id) return (pst.names or {})[id] end},
+            -- pst.native: Names.Native()'s answer; nil leaves it out (an older Polestar).
+            Names = {Npc = function(id) return (pst.names or {})[id] end,
+                Native = pst.native ~= nil and function() return pst.native end or nil},
             Nav = {API = {Follow = function() state.pstFollow = state.pstFollow + 1 end}},
         }
         state.pst = pst
@@ -435,6 +437,18 @@ local function fixture(options)
         local zgv = {CurrentGuide = {title = "Leveling Guides\\Elwynn Forest (1-13)",
             title_short = "Elwynn Forest (1-13)"}, CurrentStep = options.zygor.step,
             CurrentStickies = options.zygor.stickies}
+        -- As Localizers.lua GetTranslatedNPC(id, fallback): name, desc, found;
+        -- options.zygor.translated holds the names it finds (the client's language).
+        if options.zygor.translated then
+            zgv.Localizers = {GetTranslatedNPC = function(self, id, fallback)
+                equal(self, zgv.Localizers, "called as a method")
+                local found = options.zygor.translated[id]
+                if found == "!error" then
+                    error("Zygor's tooltip scanner failed")
+                end
+                return found or fallback or ("(npc " .. tostring(id) .. ")"), nil, found
+            end}
+        end
         local handlers = {}
         if not options.zygor.noMessages then
             -- As Zygor's: handler(self, message, ...), unprotected.
@@ -461,6 +475,20 @@ local function fixture(options)
         end
         state.zygor = zgv
         env.ZygorGuidesViewer = zgv
+    end
+    -- The client's tooltip by creature link (C_TooltipInfo.GetHyperlink): a name for
+    -- the NPCs in options.clientNames (the client's language), an empty tooltip else.
+    env.RETRIEVING_DATA = "Retrieving data"
+    env.RETRIEVING_ITEM_INFO = "Retrieving item information"
+    if options.clientNames then
+        state.tooltipReads = {}
+        env.C_TooltipInfo = {GetHyperlink = function(link)
+            local id = tonumber(link:match("^unit:Creature%-0%-0%-0%-0%-(%d+)%-0$"))
+            equal(id ~= nil, true, "a creature link: " .. link)
+            state.tooltipReads[id] = (state.tooltipReads[id] or 0) + 1
+            local name = options.clientNames[id]
+            return {lines = name and {{leftText = name}} or {}}
+        end}
     end
 
     -- Macros: account slots 1-120, character slots from 121, as the client
@@ -1474,6 +1502,36 @@ test("with QuestieDB, item objectives target the mobs that drop the item", funct
     state.slash("debug")
     equal(state.said("dropped by Tarantula, Giant Tarantula, Cave Tarantula, Venomous Tarantula "
         .. "(4; the button uses the best 6)"), true, "debug lists every dropper")
+end)
+
+test("the client's own NPC names come first; a French objective matches; misses are asked again", function()
+    local names = {[1] = "Condor redoutable", [21] = "Tarentule géante"}
+    local state = fixture({db = DB, focus = 101, buttonLimit = WIDE, clientNames = names, quests = {[101] = {
+        title = "Soie", objectives = {objective("Condor redoutable tué : 0/8"), objective("Tarantula Silk: 0/6", "item")}}}})
+    local body = state.macro()
+    contains(body, "/targetexact Condor redoutable\n", "the client's name, matched to the French objective")
+    contains(body, "/targetexact Tarentule géante\n", "a dropper the client knows")
+    contains(body, "/targetexact Cave Tarantula\n", "a dropper the client does not know keeps QuestieDB's name")
+    lacks(body, "Dire Condor")
+    lacks(body, "Giant Tarantula")
+    local condor, cave = state.tooltipReads[1], state.tooltipReads[22]
+    state.slash("reset")
+    state.advance()
+    equal(state.tooltipReads[1], condor, "a found name is kept for the session")
+    equal(state.tooltipReads[22] > cave, true, "a miss is asked again later")
+    names[22] = "Tarentule des cavernes"
+    state.slash("reset")
+    state.advance()
+    contains(state.macro(), "/targetexact Tarentule des cavernes\n", "once the client knows it")
+end)
+
+test("without the tooltip API, or with an empty or secret tooltip, QuestieDB's names stay", function()
+    local state = fixture({db = DB, focus = 101, buttonLimit = WIDE, quests = {[101] = {title = "Silk",
+        objectives = {objective("Dire Condor slain: 0/8")}}}})
+    contains(state.macro(), "/targetexact Dire Condor\n")
+    local secret = fixture({db = DB, focus = 101, buttonLimit = WIDE, clientNames = {}, quests = {[101] = {
+        title = "Silk", objectives = {objective("Dire Condor slain: 0/8")}}}})
+    contains(secret.macro(), "/targetexact Dire Condor\n", "an empty tooltip")
 end)
 
 local SILK = {[101] = {title = "Silk", objectives = {objective("Tarantula Silk: 0/6", "item")}}}
@@ -3682,6 +3740,50 @@ test("zygor: a plural name is QuestieDB's name for its NPC; raw status fields co
     equal(boxLines(state)[1], "Guide step 5 of Elwynn Forest (1-13) (Zygor)", "no quest in the step")
 end)
 
+test("zygor: names come in the client's language, as Zygor targets them", function()
+    local db = {quests = {}, items = {}, npcs = {[38] = "Defias Thug"}}
+    local step = zstep(6, {
+        zgoal({action = "talk", npc = "Auld Stonespire", npcid = 4451}, "passive"),
+        zgoal({action = "kill", target = "Defias Thugs", targetid = 38, plural = true}),
+        zgoal({action = "kill", targets = {{"Timber Wolf", 69}, {"Young Wolf", 299}}}),
+        zgoal({action = "collect", mobs = {{name = "Forest Spider", id = 30, pl = false}}}),
+        zgoal({action = "talk", npc = "No Id Guard"}, "passive"),
+    })
+    local state = fixture({quests = TWO_QUESTS, db = db, buttonLimit = WIDE, zygor = {step = step,
+        translated = {[4451] = "Auld Pierre-Haute", [38] = "Malandrin défias", [69] = "Loup des bois",
+            [30] = "Araignée forestière"}}})
+    local body = state.macro()
+    for _, name in ipairs({"Auld Pierre-Haute", "Malandrin défias", "Loup des bois", "Araignée forestière"}) do
+        contains(body, name, "the translated name")
+    end
+    for _, name in ipairs({"Auld Stonespire", "Defias Thug", "Timber Wolf", "Forest Spider"}) do
+        lacks(body, name, "not the guide's English name")
+    end
+    contains(body, "Young Wolf", "a name Zygor cannot translate keeps the guide's name")
+    contains(body, "No Id Guard", "a goal with no NPC ID keeps the guide's name")
+    -- Zygor without its translation for an NPC: the client's own name.
+    local other = fixture({quests = TWO_QUESTS, db = db, buttonLimit = WIDE, clientNames = {[299] = "Jeune loup"},
+        zygor = {step = step, translated = {}}})
+    contains(other.macro(), "Jeune loup", "the client's name when Zygor has none")
+    contains(other.macro(), "Auld Stonespire", "neither knows it: the guide's name")
+end)
+
+test("zygor: a Retrieving name or an error in Zygor's lookup is no translation", function()
+    local db = {quests = {}, items = {}, npcs = {}}
+    local step = zstep(6, {
+        zgoal({action = "talk", npc = "Auld Stonespire", npcid = 4451}, "passive"),
+        zgoal({action = "kill", targets = {{"Timber Wolf", 69}, {"Young Wolf", 299}}}),
+    })
+    local state = fixture({quests = TWO_QUESTS, db = db, buttonLimit = WIDE, clientNames = {[299] = "Jeune loup"},
+        zygor = {step = step, translated = {[4451] = "Retrieving data", [69] = "Retrieving item information",
+            [299] = "!error"}}})
+    local body = state.macro()
+    lacks(body, "Retrieving", "a name the client has not loaded is not a name")
+    contains(body, "Auld Stonespire", "the guide's name instead")
+    contains(body, "Timber Wolf", "the guide's name instead")
+    contains(body, "Jeune loup", "an error in Zygor's lookup: the client's name")
+end)
+
 test("zygor: the latest focus wins among Zygor, Questie, and the game", function()
     local state = fixture({quests = THREE_QUESTS, questie = {}, zygor = {step = zygorStepThree()}})
     contains(state.macro(), "/targetexact Marshal McBride", "Zygor's step at login")
@@ -4657,6 +4759,44 @@ local function zway(x, y, fields)
     goal.action, goal.map, goal.x, goal.y = goal.action or "goto", 1429, x, y
     return goal
 end
+
+test("active guide: choosing a guide or re-syncing points TomTom at its step; the old waypoint goes", function()
+    local function guides(saved, tomtomApi)
+        local rxpStep = rstep(3, {{mobs = {"Gnoll Runt"}}})
+        return fixture({quests = TWO_QUESTS, db = RXP_DB, questie = {npcs = ZYGOR_NPCS}, tomtomApi = tomtomApi,
+            saved = saved, zygor = {step = zstep(3, {zway(0.1, 0.2)})},
+            rxp = {steps = {rxpStep}, waypoints = {rway(rxpStep, 30, 40)}}})
+    end
+    local state = guides({tomtom = true}, true)
+    state.advance()
+    equal(#state.tomtomPoints, 0, "the steps the guides restore at login do not point")
+    state.settings.DQT_ACTIVE_GUIDE:SetValue("rxp")
+    equal(state.tomtomPoints[#state.tomtomPoints].text, "1438 0.3,0.4", "RestedXP chosen: its step's location")
+    state.settings.DQT_ACTIVE_GUIDE:SetValue("zygor")
+    equal(state.tomtomPoints[#state.tomtomPoints].text, "1429 0.1,0.2", "Zygor chosen: its step's location")
+    equal(state.tomtomRemoved[#state.tomtomRemoved], state.tomtomPoints[#state.tomtomPoints - 1],
+        "RestedXP's waypoint goes")
+    local count = #state.tomtomPoints
+    state.slash("resync")
+    equal(#state.tomtomPoints, count + 1, "re-sync points again at the same step")
+    equal(state.tomtomPoints[#state.tomtomPoints].text, "1429 0.1,0.2")
+    equal(state.tomtomRemoved[#state.tomtomRemoved], state.tomtomPoints[count], "the earlier one goes")
+    state.advance()
+    equal(#state.tomtomPoints, count + 1, "a rebuild after it does not point again")
+
+    local off = guides({tomtom = false, activeGuide = "zygor"}, true)
+    off.advance()
+    off.settings.DQT_ACTIVE_GUIDE:SetValue("rxp")
+    off.slash("resync")
+    equal(#off.tomtomPoints, 0, "the setting off: re-sync leaves TomTom alone")
+    equal(#off.tomtomRemoved, 0)
+
+    local none = guides({tomtom = true, activeGuide = "zygor"}, false)
+    none.advance()
+    none.settings.DQT_ACTIVE_GUIDE:SetValue("rxp")
+    none.slash("resync")
+    equal(none.said("Re-synced with RestedXP's current step."), true, "without TomTom: no error")
+end)
 
 test("zygor location: the current waypoint goal, or the next it can point at; not sticky steps", function()
     local state = fixture({quests = TWO_QUESTS, questie = {npcs = ZYGOR_NPCS}, tomtomApi = true, saved = {tomtom = true},
@@ -6128,6 +6268,26 @@ test("polestar: a kill step targets its mobs, the arrow's goal first; names from
     local count = 0
     for _, handlers in pairs(state.pstHandlers) do count = count + #handlers end
     equal(count, 4, "STEP_CHANGED, STEP_UPDATED, WAYPOINT_CHANGED, WHILE_HERE_CHANGED")
+end)
+
+test("polestar: its names in another language than the client's are skipped", function()
+    local function Run(native)
+        local data = pstData()
+        data.native = native
+        local state = pstState({focus = 1, buttonLimit = WIDE, polestar = data})
+        state.advance(3)
+        return state.macro()
+    end
+    contains(Run(nil), "Loup des bois", "without Names.Native (older Polestar), its name")
+    contains(Run(true), "Loup des bois", "Polestar shows the client's language")
+    local other = Run(false)
+    lacks(other, "Loup des bois", "Polestar shows another language")
+    contains(other, "Gnoll Runt", "the step still targets")
+    local data = pstData()
+    data.native = false
+    local state = pstState({focus = 1, buttonLimit = WIDE, polestar = data, clientNames = {[41] = "Loup gris"}})
+    state.advance(3)
+    contains(state.macro(), "Loup gris", "the client's own name instead")
 end)
 
 test("polestar: a complete goal's mobs come from QuestieDB; NPCs only when the step names no mob", function()

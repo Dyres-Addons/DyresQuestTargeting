@@ -151,11 +151,47 @@ function DQT.ObjectiveName(text)
     return DQT.CheckName(name)
 end
 
+-- An NPC's name as the client shows it, in the client's language: the first line of
+-- its tooltip by creature link (C_TooltipInfo.GetHyperlink, TooltipInfoDocumentation:
+-- SecretArguments AllowedWhenUntainted; the link is DQT's own text), as Zygor's
+-- Localizers.lua reads it. Only creatures the client knows (seen this session or
+-- cached) have one. Found names are kept for the session; a miss is asked again at a
+-- later rebuild, after the player may have seen the NPC.
+local clientNpcNames = {}
+local CREATURE_LINK = "unit:Creature-0-0-0-0-%d-0"
+
+function DQT.ClientNpcName(id)
+    if type(id) ~= "number" or DQT.IsSecret(id) or id <= 0 or id % 1 ~= 0 then
+        return nil
+    end
+    local known = clientNpcNames[id]
+    if known then
+        return known
+    end
+    local info = _G.C_TooltipInfo
+    if type(info) ~= "table" or type(info.GetHyperlink) ~= "function" then
+        return nil
+    end
+    local data = info.GetHyperlink(CREATURE_LINK:format(id))
+    local lines = type(data) == "table" and not DQT.IsSecret(data) and data.lines
+    local line = type(lines) == "table" and lines[1]
+    local text = type(line) == "table" and line.leftText
+    if type(text) ~= "string" or DQT.IsSecret(text) or text == _G.RETRIEVING_ITEM_INFO
+            or text == _G.RETRIEVING_DATA then
+        return nil
+    end
+    local name = DQT.CheckName(text)
+    clientNpcNames[id] = name
+    return name
+end
+
 -- QuestieDB keeps some placeholder NPCs, such as "Shambling Skeleton UNUSED".
+-- Its names are English for most clients (French for about 70% of NPCs), so the
+-- client's own name comes first when the client knows the NPC.
 local function NpcName(db, id)
     local name = DQT.CheckName(db.npc.name(id))
     if name and not name:find("UNUSED", 1, true) then
-        return name
+        return DQT.ClientNpcName(id) or name
     end
 end
 
@@ -201,13 +237,16 @@ local function KillNames(db, entries, text)
     end
     for _, entry in ipairs(entries[DB_CREATURES] or {}) do
         local name = NpcName(db, entry[1])
-        if name and (Contains(text, name) or Contains(text, entry[2])) then
+        -- The client's name, QuestieDB's, or the entry's own text may match.
+        if name and (Contains(text, name) or Contains(text, db.npc.name(entry[1]))
+                or Contains(text, entry[2])) then
             return {{name = name, id = entry[1]}}
         end
     end
     for _, entry in ipairs(entries[DB_KILL_CREDIT] or {}) do
         local npcs = Npcs(db, entry[1], MAX_KILL_CREDIT)
         local matched = Contains(text, entry[3]) or Contains(text, db.npc.name(entry[2]))
+            or Contains(text, DQT.ClientNpcName(entry[2]))
         for _, npc in ipairs(npcs) do
             matched = matched or Contains(text, npc.name)
         end
@@ -423,6 +462,9 @@ local lastPstKey
 -- The first step of a session is the one the guide restores, perhaps well
 -- after login: TomTom is not pointed at it, so a waypoint of your own stays.
 local restoring = {Zygor = true, RestedXP = true, OpenXP = true, QuestTrail = true, Polestar = true}
+-- Set only during the rebuild of a re-sync or a guide chosen in the setting: TomTom
+-- points at the step then (DQT.PointTomTom).
+local pointNow = false
 -- The side you changed last ("questie" or "game"), until SyncFocus copies it
 -- to the other; and the quest both last agreed on.
 local syncFrom
@@ -530,9 +572,33 @@ local function GoalOpen(goal)
     return ZYGOR_OPEN[status] == true
 end
 
+-- The guide's names are English. Zygor targets with the name in the client's
+-- language (ActionBar.lua: ZGV.Localizers:GetTranslatedNPC(id, name), the name a
+-- tooltip shows, else its own data for the language), so DQT asks the same. Its
+-- third return, `found`, is nil when it only has the name it was given.
+local function ZygorTranslated(id)
+    local zgv = Zygor()
+    local localizers = zgv and zgv.Localizers
+    if type(id) ~= "number" or DQT.IsSecret(id) or type(localizers) ~= "table"
+            or type(localizers.GetTranslatedNPC) ~= "function" then
+        return nil
+    end
+    -- Zygor's lookup scans a tooltip deep in its own code; an error there is
+    -- no translation, so it cannot stop DQT's rebuild.
+    local ok, name, _, found = pcall(localizers.GetTranslatedNPC, localizers, id)
+    if ok and found and type(name) == "string" and not DQT.IsSecret(name)
+            and name ~= _G.RETRIEVING_ITEM_INFO and name ~= _G.RETRIEVING_DATA then
+        return DQT.CheckName(name)
+    end
+end
+
 -- Zygor makes a plural name plural ("kill Kobold Vermin##6+"), so for that
 -- one the name is QuestieDB's for its NPC ID, or none.
 local function ZygorName(db, name, id, plural)
+    local translated = ZygorTranslated(id) or DQT.ClientNpcName(id)
+    if translated then
+        return translated
+    end
     if plural then
         name = db and type(id) == "number" and db.npc.name(id)
     end
@@ -1429,10 +1495,13 @@ local function PstName(ps, db, id, fallback)
     local name
     local names = ps.Names
     if type(id) == "number" and not DQT.IsSecret(id) then
-        if type(names) == "table" and type(names.Npc) == "function" then
+        -- Names.Native() is false when Polestar's Language setting shows another
+        -- language than the client's: those names would not target.
+        if type(names) == "table" and type(names.Npc) == "function"
+                and not (type(names.Native) == "function" and names.Native() == false) then
             name = DQT.CheckName(names.Npc(id))
         end
-        name = name or (db and NpcName(db, id))
+        name = name or DQT.ClientNpcName(id) or (db and NpcName(db, id))
     end
     if not name and type(fallback) == "string" then
         name = DQT.CheckName(fallback)
@@ -1819,11 +1888,13 @@ end
 
 -- Back to the chosen guide's current step: the macro follows it, and its quest goes to
 -- Questie's tracker again. No message from SelectGuide.
-local function BackToGuide(guide)
+local function BackToGuide(guide, point)
     guideFocus = guide
     pendingFocus = nil
     pushedKey = nil
+    pointNow = point and true or false
     DQT.Refresh()
+    pointNow = false
 end
 
 function DQT.Resync()
@@ -1833,21 +1904,22 @@ function DQT.Resync()
             .. "in the settings (/dqt).")
         return
     end
-    BackToGuide(guide)
+    BackToGuide(guide, true)
     DQT.Report("Re-synced with " .. GUIDE_NAMES[guide] .. "'s current step."
         .. (InCombatLockdown() and DQT.AfterCombatText() or ""))
 end
 
 -- The "Active guide" setting. Choosing a guide puts it in charge at once; choosing
--- Questie hands the macro to the quest focus.
-function DQT.SelectGuide(key)
+-- Questie hands the macro to the quest focus. point: the player chose it in the
+-- setting, so TomTom points at the guide's step at once (not for a profile copy).
+function DQT.SelectGuide(key, point)
     if not DQT.ACTIVE_GUIDE_LABELS[key] then
         return
     end
     DQT.db.activeGuide = key
     local guide = ChosenGuide()
     if guide then
-        BackToGuide(guide)
+        BackToGuide(guide, point)
         return
     end
     if key == "questie" then
@@ -2054,14 +2126,16 @@ end
 -- Through TomTom itself: Questie's SetTomTomTarget takes an area ID, and turning
 -- a map ID into one can raise an error (ZoneDB:GetAreaIdByUiMapId). False when
 -- TomTom lacks the call, so the old path counts.
-local function PointAtLocation(location)
-    local tomtom = _G.TomTom
-    if type(tomtom.AddWaypoint) ~= "function" then
-        return false
-    end
+local function QuestieChar()
     local questie = _G.Questie
     local char = type(questie) == "table" and type(questie.db) == "table" and questie.db.char
-    char = type(char) == "table" and char or nil
+    return type(char) == "table" and char or nil
+end
+
+-- The waypoint DQT (or Questie, for DQT) set last; with Questie it is Questie's
+-- saved one, so each side removes the other's.
+local function RemoveOldWaypoint(tomtom)
+    local char = QuestieChar()
     local old = ownWaypoint
     if char then
         old = char._tom_waypoint
@@ -2069,6 +2143,19 @@ local function PointAtLocation(location)
     if type(old) == "table" and type(tomtom.RemoveWaypoint) == "function" then
         tomtom:RemoveWaypoint(old)
     end
+    if char then
+        char._tom_waypoint = nil
+    end
+    ownWaypoint = nil
+end
+
+local function PointAtLocation(location)
+    local tomtom = _G.TomTom
+    if type(tomtom.AddWaypoint) ~= "function" then
+        return false
+    end
+    local char = QuestieChar()
+    RemoveOldWaypoint(tomtom)
     -- Without Questie nothing remembers the waypoint across a /reload, so it is
     -- not saved; it would stay on the map for good.
     -- QuestTrail follows every TomTom waypoint as its own map pin, and its plan waits
@@ -2195,6 +2282,17 @@ end
 -- kept: the macro's targets. force: point now, even if nothing changed (the
 -- setting was just turned on).
 function DQT.PointTomTom(quest, kept, force)
+    -- A re-sync or a guide chosen in the setting: point at the guide's step now. The
+    -- first step of a guide counts as restored (no point), and a key seen before
+    -- would not point again either, so without this the arrow stayed on the old
+    -- guide's step (Dyre, 2026-12-02). The old waypoint goes first, so none stays.
+    if pointNow then
+        pointNow = false
+        force = true
+        if DQT.db.tomtom and type(_G.TomTom) == "table" then
+            RemoveOldWaypoint(_G.TomTom)
+        end
+    end
     -- While Polestar's step leads, Polestar keeps its own arrow and TomTom waypoint
     -- (its nav.tomtom, on by default): DQT points nothing, so there is no second arrow.
     if (type(quest) == "table" and quest.via == "Polestar")
