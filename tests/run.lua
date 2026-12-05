@@ -6200,17 +6200,19 @@ test("ping: off by default; on, one line after the marker where the client has /
     local before = state.dqt.MaxNameLength()
     state.settings.DQT_PING:SetValue(true)
     equal(state.env.DyresQuestTargetingDB.ping, true)
-    contains(state.buttonText(), "/tm [harm,nodead] !8; [exists,noharm,nodead] !4\n/ping [@target,exists,nodead]\n",
-        "the shortest of the client's words, right after the marker")
-    contains(state.buttonText(), "/ping [@target,exists,nodead]\n/targetlasttarget [dead]", "before the go-back line")
+    local line = "/ping [@target,harm,nodead] attack; [@target,exists,nodead] onmyway"
+    contains(state.buttonText(), "/tm [harm,nodead] !8; [exists,noharm,nodead] !4\n" .. line .. "\n",
+        "the shortest of the client's words, right after the marker: attack on a mob, on my way on an NPC")
+    contains(state.buttonText(), line .. "\n/targetlasttarget [dead]", "before the go-back line")
     equal(state.dqt.MaxNameLength(), before, "the longest name already allows for the ping")
-    equal(#"\n/ping [@target,exists,nodead]", 30, "the cost per set of names")
+    equal(before, 66, "it allows for the 1.11.0 line, so saved hit list names stay")
+    equal(#("\n" .. line), 68, "the cost per set of names")
     -- Without marking, the ping still runs.
     state.settings.DQT_MARK:SetValue(false)
-    contains(state.buttonText(), "\n/ping [@target,exists,nodead]\n")
+    contains(state.buttonText(), "\n" .. line .. "\n")
     -- The macro has it too.
     state.settings.DQT_TARGET_WITH:SetValue("both")
-    contains(state.character[1].body, "/ping [@target,exists,nodead]")
+    contains(state.character[1].body, line)
 end)
 
 test("ping: no line where the client has no /ping (Classic Era), and a bad saved value is repaired", function()
@@ -6310,15 +6312,20 @@ test("polestar: a complete goal's mobs come from QuestieDB; NPCs only when the s
     contains(state.macro(), "/targetexact Boar", "a step that names no one: the quest focus")
 end)
 
-test("polestar: its While you're here kill lines come after the step's own mobs; goal progress rebuilds", function()
+test("polestar: its While you're here kill and collect lines come after the step's own mobs; goal progress rebuilds", function()
     local data = pstData()
     data.here = {{t = "kill", status = "active", npc = 44, step = 9, index = 1},
-        {t = "turnin", status = "active", npc = 42, step = 9, index = 2}}
-    data.along = {["9:1"] = {fromNpcs = {{npc = 40}}}}
+        {t = "turnin", status = "active", npc = 42, step = 9, index = 2},
+        {t = "collect", status = "active", step = 9, index = 3},
+        {t = "collect", status = "done", step = 9, index = 4}}
+    data.along = {["9:1"] = {fromNpcs = {{npc = 40}}},
+        ["9:3"] = {fromNpcs = {{npc = 9901, npcName = "Moonstalker Sire"}}},
+        ["9:4"] = {fromNpcs = {{npc = 9902, npcName = "Done Dropper"}}}}
     local state = pstState({focus = 1, buttonLimit = WIDE, polestar = data})
     state.advance(3)
-    inOrder(state.macro(), {"Note Carrier", "Loup des bois", "Old Murk-Eye"})
-    lacks(state.macro(), "Zenn", "only kill lines")
+    inOrder(state.macro(), {"Moonstalker Sire", "Note Carrier", "Loup des bois", "Old Murk-Eye"})
+    lacks(state.macro(), "Zenn", "only kill and collect lines")
+    lacks(state.macro(), "Done Dropper", "a done collect line leaves")
     data.views[1].goals[2].status = "done"
     state.pstFire("STEP_UPDATED", 1)
     state.advance()

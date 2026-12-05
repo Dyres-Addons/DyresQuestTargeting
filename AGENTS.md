@@ -95,16 +95,22 @@ prefix `DQT:`. Listings say plainly that it is for WoW: Forever.
 - Ping (Dyre, 2026-11-30: "add ping to the marked target for DQT, make it an
   option users can turn on just below the target mark choices"): "Ping targets"
   (`db.ping`, default off, part of the profile), right after "Marker for NPCs".
-  One line after the marker line, before the opener: `/ping [@target,exists,nodead]`
-  (`exists`: with no target `nodead` is true). `/ping` is the client's command
+  One line after the marker line, before the opener: `/ping [@target,harm,nodead]
+  attack; [@target,exists,nodead] onmyway` (`exists`: with no target `nodead` is true).
+  Two types (Dyre, 2026-12-04: with no type a friendly NPC got no ping; Dyre asked
+  for "go here" on an NPC, and this line "works perfectly" in client): Attack on a mob, On
+  My Way on an NPC. The type words are parsed in C (Enum.PingSubjectType), not in the
+  source; not checked on other languages' clients. `/ping` is the client's command
   (SLASH_PING1, SLASH_PING2), handled in C and passed to Blizzard_PingManager.lua
   `PingManager:SendMacroPing`, which pings the unit's GUID with
   `C_PingSecure.SendUnitPing` (SecureOnly, so AddOn code cannot ping; the button's
   press can). `DQT.PingCommand` takes the shorter of the client's two words (koKR
   has no English "/ping"). Classic Era has no SLASH_PING (Ketho
-  GlobalStrings, classic_era): no line, and the setting is greyed out. Cost: 30
-  bytes per group ("\n/ping [@target,exists,nodead]"), so about one name fewer per
-  group; `MaxNameLength` allows for it always. Independent of "Mark targets".
+  GlobalStrings, classic_era): no line, and the setting is greyed out. Cost: 68
+  bytes per group, so about one or two names fewer per group. `MaxNameLength` allows
+  for the 1.11.0 line only (30 bytes, `PING_RESERVED`): counting all 68 would drop it
+  from 66 to 28 letters and lose longer saved hit list names at load, as for the stop
+  line; so with every option at its longest, a long name can be left out. Independent of "Mark targets".
   Not confirmed in client: a ping solo, from the key binding, and in a raid
   without lead (the client may refuse with "Can't ping this.").
 - Keep my target in combat (Dyre, 2026-11-30: "Yes, build it", 1.11.1; the idea from
@@ -573,7 +579,10 @@ dqt-polestar-notes.md.
   droppers of its item), else the objective's targets (QuestieDB, in the log), else the
   item's best droppers; complete: the quest's open objectives (`oi` when set). With no
   mob, the accept, talk, and turn-in NPCs (as Polestar's own button). Then, less wanted,
-  the kill lines of "While you're here" (empty while Polestar's own setting is off), as
+  the kill and collect lines of "While you're here" (empty while Polestar's own setting
+  is off; collect added 2026-12-04, Dyre: "Can we add support to pick up that feature's
+  mobs too?"; Polestar 0.4.4.2's own button reads the same two kinds, QoL/Buttons.lua
+  addHereGoals), as
   QuestTrail's "on the way"; no DQT sub-switch. Name: `Polestar.Names.Npc` (the client's
   language), then QuestieDB, then the goal's text. Not `Names.Npc` when
   `Names.Native()` is false (Polestar's Language setting shows another language than

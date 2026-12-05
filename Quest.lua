@@ -1566,9 +1566,12 @@ local function PstGoalTargets(ps, db, goal, raw)
     return targets
 end
 
--- Polestar's "While you're here" kill lines (Engine.GetWhileHereList, nearest first;
--- empty while Polestar's own setting is off), most wanted first. Less wanted than the
--- step's own, as QuestTrail's "on the way".
+-- Polestar's "While you're here" kill and collect lines (Engine.GetWhileHereList,
+-- nearest first; empty while Polestar's own setting is off), most wanted first, as
+-- Polestar's own button reads them (QoL/Buttons.lua addHereGoals, 0.4.4.2). A collect
+-- line's mobs are its sources, else its objective's droppers (the quest is in the log).
+-- Less wanted than the step's own, as QuestTrail's "on the way".
+local PST_HERE_KINDS = {kill = true, collect = true}
 local function PstHereTargets(ps, db)
     local targets = {}
     local engine = ps.Engine
@@ -1577,7 +1580,7 @@ local function PstHereTargets(ps, db)
     end
     local list = engine.GetWhileHereList()
     for _, line in ipairs(type(list) == "table" and list or {}) do
-        if type(line) == "table" and line.t == "kill" and PstOpen(line) then
+        if type(line) == "table" and PST_HERE_KINDS[line.t] and PstOpen(line) then
             local raw
             if type(engine.AlongGoal) == "function" and type(line.step) == "number" and type(line.index) == "number" then
                 raw = engine.AlongGoal(line.step, line.index)

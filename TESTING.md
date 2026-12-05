@@ -165,8 +165,8 @@ With `/dqt debug` for details:
     (b) On a step with a quest objective ("complete"), the objective's mobs show
     (QuestieDB); its turn-in NPC does not. (c) On an accept or turn-in step with no
     mob, the NPCs show. (d) `/ps skip`: within a moment, the new step's names; no
-    error. (e) With "While you're here" lines showing a kill, its mobs come after the
-    step's own in `/dqt list`. (f) "Point TomTom at the focused quest" on: while
+    error. (e) With "While you're here" lines showing a kill and a collect, the kill's mobs
+    and the collect's droppers come after the step's own in `/dqt list`. (f) "Point TomTom at the focused quest" on: while
     Polestar's step leads, DQT sets no TomTom waypoint (only Polestar's own); focus a
     quest in Questie and DQT points again. (g) "Active guide" set to Polestar: a new
     step focuses its quest in Questie's tracker; `/dqt resync` says "Re-synced with
@@ -174,12 +174,15 @@ With `/dqt debug` for details:
     M goals". (i) Polestar's own target button and step key still work.
 48. "Ping targets" (Dyre, 2026-11-30). On Forever, it sits right under "Marker
     for NPCs" and is off. Turn it on, `/dqt debug`: each group has a line
-    "/ping [@target,exists,nodead]" after the marker line. (a) Solo, near a listed
+    "/ping [@target,harm,nodead] attack; [@target,exists,nodead] onmyway" after the
+    marker line. (a) Solo, near a listed
     mob, press the target button's key: the mob is targeted, marked, and pinged
     (a ping icon over it), with no red error. (b) Press with no listed mob near:
     no ping and no "Can't ping this." (c) In a party, the other player sees the
     ping. (d) Only a corpse found: no ping. (e) In combat, the same. (f) Classic
-    Era: the setting is greyed out, and `/dqt debug` shows no /ping line.
+    Era: the setting is greyed out, and `/dqt debug` shows no /ping line. (g) Near
+    a listed quest NPC (a turn-in), press: an "on my way" ping over the NPC, not an
+    attack ping.
 47. Cycling and found mob first (release check). Focus a quest with several mob
     names and add a few more with `/dqt add_exact` until `/dqt debug` shows
     "groups=3" or more. (a) Far from every listed mob (no plate), press the target

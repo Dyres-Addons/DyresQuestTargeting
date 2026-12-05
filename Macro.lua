@@ -95,7 +95,17 @@ end
 -- and the setting is greyed out. The shortest of the client's words: koKR has no
 -- English "/ping". "exists": with no target, nodead is true and the ping would have no
 -- unit. Before the go-back line, as the marker, so a corpse is never pinged.
-local PING_CONDITIONS = " [@target,exists,nodead]"
+-- Two types (Dyre, 2026-12-04: a friendly NPC got no ping with no type; this line
+-- "works perfectly", found in client): "attack" on a mob, "onmyway" on an NPC. The type
+-- words are parsed in C (Enum.PingSubjectType: Attack 0, OnMyWay 3), so they are not in
+-- the source; not checked on other languages' clients.
+local PING_CONDITIONS = " [@target,harm,nodead] attack; [@target,exists,nodead] onmyway"
+-- The 1.11.0 ping line's conditions, which MaxNameLength still allows for: counting the
+-- two-type line (38 bytes more) would drop the longest name from 66 to 28 letters, and
+-- saved hit list names longer than that would be lost on load (SanitizeAdded), as for
+-- "Keep my target in combat". With every option at its longest, a longer name can show
+-- under "Not targeted (no room)".
+local PING_RESERVED = " [@target,exists,nodead]"
 
 function DQT.PingCommand()
     local best
@@ -148,12 +158,15 @@ end
 -- 27 letters can show under "Not targeted (no room)"; with a usual opener it fits.
 function DQT.MaxNameLength()
     local fixed = {CLEAR_LINE}
-    local longest = {mark = true, mobMarker = DQT.MARKER_MAX, npcMarker = DQT.MARKER_MAX, ping = true,
+    local longest = {mark = true, mobMarker = DQT.MARKER_MAX, npcMarker = DQT.MARKER_MAX, ping = false,
         opener = string.rep("x", DQT.MAX_OPENER_LENGTH)}
     for _, line in ipairs(TrailerLines(longest)) do
         fixed[#fixed + 1] = line
     end
-    return DQT.MACRO_LIMIT - #table.concat(fixed, "\n") - #EXACT_PREFIX - 1
+    -- The ping as the 1.11.0 line (PING_RESERVED); none where the client has no /ping.
+    local command = DQT.PingCommand()
+    local ping = command and #("\n" .. command .. PING_RESERVED) or 0
+    return DQT.MACRO_LIMIT - #table.concat(fixed, "\n") - ping - #EXACT_PREFIX - 1
 end
 
 -- The target button's order (author, 2026-11-28): most wanted first, and each later
@@ -233,7 +246,8 @@ function DQT.PackGroups(targets, settings, limit, maxGroups)
                 used = fixed + #TargetLine(target, false) + 1
                 placed = true
             end
-            -- Else too long for any group (MaxNameLength keeps names shorter).
+            -- Else too long for any group: MaxNameLength leaves out the stop line and
+            -- the ping's second type, so with those on, a long name can be left out.
         end
         if placed then
             table.insert(kept, 1, target)

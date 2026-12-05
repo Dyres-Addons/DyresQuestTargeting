@@ -3,6 +3,16 @@
 Player-facing changes for each Dyre's Quest Targeting release, newest first. The
 release builder puts the matching section at the top of each release's notes.
 
+## 1.11.3
+
+### Features
+
+- With Polestar, the target button now also looks for the mobs of "While you're here" lines that collect an item, such as Fine Moonstalker Pelt. Before, it only took the lines that kill a mob.
+
+### Fixes
+
+- "Ping targets" now pings quest NPCs too, with an "on my way" ping. Before, the button pinged only mobs, with an attack ping, and NPCs got no ping at all.
+
 ## 1.11.2
 ### Fixes
 

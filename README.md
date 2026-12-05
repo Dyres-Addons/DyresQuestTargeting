@@ -82,9 +82,10 @@ neither, and goes back to the target you had before.
   and "Mark targets" turns marking off. In a raid, only leaders
   and assistants can mark.
 - **Pings it** (off by default): turn on "Ping targets", right under the
-  markers, and your group sees a ping on what the button found. WoW: Forever
+  markers, and your group sees a ping on what the button found: an attack ping
+  on a mob, an "on my way" ping on an NPC. WoW: Forever
   only; Classic Era has no pings, so the setting is greyed out there. It takes
-  a little room on the button, so each press looks for about one name less.
+  room on the button, so each press looks for one or two names less.
 - **On a mob, also** (off by default): start attacking, or cast a spell you
   pick from your spellbook, such as Moonfire (Rank 1) to tag a mob. The list
   holds only harmful spells that cast in 1 second or less, rank by rank.
@@ -406,7 +407,7 @@ mobs of the step Polestar shows: its kill goals, the mobs that drop what it
 collects, and, for a quest objective, that objective's mobs (with QuestieDB). The
 goal Polestar's arrow points at comes first. A step with no mob to fight targets
 its NPCs instead: who gives the quest, and who takes it in. Then come the mobs
-of Polestar's "While you're here" lines, after the step's own; turn that feature
+of Polestar's "While you're here" lines (to kill or to collect), after the step's own; turn that feature
 off in Polestar and they go too. A new step counts as a focus change, so the
 focus you change last wins.
 
