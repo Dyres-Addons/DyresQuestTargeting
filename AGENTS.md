@@ -94,7 +94,12 @@ prefix `DQT:`. Listings say plainly that it is for WoW: Forever.
   purists). Never mark from AddOn code: `GetRaidTargetIndex` is secret.
 - Ping (Dyre, 2026-11-30: "add ping to the marked target for DQT, make it an
   option users can turn on just below the target mark choices"): "Ping targets"
-  (`db.ping`, default off, part of the profile), right after "Marker for NPCs".
+  (`db.ping`, default on, part of the profile), right after "Marker for NPCs". Both
+  default on since Dyre, 2026-12-07 ("let's enable 'Fade in combat' and 'Ping targets'
+  by default"; then "Switch on once"): they shipped off, and SanitizeDB saved false for
+  every player, so a choice cannot be told from the old default. `db.switchedOn` (a
+  number, `DQT.SWITCH_ON_VERSION` 1, part of the profile) turns both on once per saved
+  table, with no chat line; after that the player's choice stays (tests).
   One line after the marker line, before the opener: `/ping [@target,harm,nodead]
   attack; [@target,exists,nodead] onmyway` (`exists`: with no target `nodead` is true).
   Two types (Dyre, 2026-12-04: with no type a friendly NPC got no ping; Dyre asked
@@ -985,8 +990,8 @@ Guides Viewer Forever's action bar buttons are `SecureActionButtonTemplate` with
   it. Both keys are in the profile.
 - Fade in combat (Dyre, 2026-11-30: "Add an option to DQT to fade to 20% opacity in
   combat"; then "it should apply to both the button and the targeting list panel, if
-  not just the panel"): "Fade in combat" (`db.fadeInCombat`, default off: "an option";
-  part of the profile), right after "Target button opacity" (the first opacity on the
+  not just the panel"): "Fade in combat" (`db.fadeInCombat`, default on, the
+  one-time switch-on under "Ping"; part of the profile), right after "Target button opacity" (the first opacity on the
   page), not greyed with only the macro, since the box fades too. In combat
   the button shows min(setting, 20)% (`DQT.COMBAT_FADE_OPACITY`); the mouse-over, glow
   (the listing's "80% while it glows"), and unlocked rules still win, as they come

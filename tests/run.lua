@@ -5993,7 +5993,7 @@ test("glow: the button shows at least 80% while it glows, then goes back to its 
 end)
 
 -- Dyre, 2026-11-30: "Add an option to DQT to fade to 20% opacity in combat".
-test("fade in combat: off by default; on, 20% in combat unless glowing, hovered, or unlocked", function()
+test("fade in combat: on by default; on, 20% in combat unless glowing, hovered, or unlocked", function()
     local state, names = cyclingState()
     withUnits(state)
     state.env.GameTooltip = {SetOwner = function() end, SetText = function() end, AddLine = function() end,
@@ -6001,9 +6001,10 @@ test("fade in combat: off by default; on, 20% in combat unless glowing, hovered,
     local button = state.env.DyresQuestTargetingButton
     local opacity = state.settings.DYRE_DYRESQUESTTARGETING_BUTTON_OPACITY
     local fade = state.settings.DQT_FADE_IN_COMBAT
-    equal(fade.default, false, "an option, off by default")
-    equal(state.env.DyresQuestTargetingDB.fadeInCombat, false)
+    equal(fade.default, true, "on by default (Dyre, 2026-12-07)")
+    equal(state.env.DyresQuestTargetingDB.fadeInCombat, true)
     -- Off: combat changes nothing.
+    fade:SetValue(false)
     state.combat = true
     state.emit("PLAYER_REGEN_DISABLED")
     equal(button.alpha, 0.8)
@@ -6047,6 +6048,7 @@ test("fade in combat: the Target Box fades too; its own lower opacity stays; the
     local box = state.dqt.box
     local opacity = state.settings.DYRE_DYRESQUESTTARGETING_BOX_OPACITY
     local fade = state.settings.DQT_FADE_IN_COMBAT
+    fade:SetValue(false)
     opacity:SetValue(90)
     equal(box.alpha, 0.9)
     state.combat = true
@@ -6094,13 +6096,13 @@ test("fade in combat: the Target Box fades too; its own lower opacity stays; the
     equal(box.alpha, 0.9, "off in combat: at once")
 end)
 
-test("fade in combat: a /reload in combat starts faded; a bad saved value is off", function()
+test("fade in combat: a /reload in combat starts faded; a bad saved value is on", function()
     local state = fixture({saved = {fadeInCombat = true}, fightAtLogin = true})
     local button = state.env.DyresQuestTargetingButton
     equal(button.alpha, 0.2, "in combat at login")
     equal(state.dqt.box.alpha, 0.2, "the Target Box too")
-    local bad = fixture({saved = {fadeInCombat = "yes"}})
-    equal(bad.env.DyresQuestTargetingDB.fadeInCombat, false)
+    local bad = fixture({saved = {fadeInCombat = "yes", switchedOn = 1}})
+    equal(bad.env.DyresQuestTargetingDB.fadeInCombat, true, "the default")
 end)
 
 test("keep target: on by default, after the opener; the stop line starts each set only while on", function()
@@ -6192,10 +6194,12 @@ test("keep target: off, the wrap never holds", function()
     equal(state.env.DyresQuestTargetingButton:GetAttribute("dqt-keep"), nil)
 end)
 
-test("ping: off by default; on, one line after the marker where the client has /ping", function()
+test("ping: on by default; on, one line after the marker where the client has /ping", function()
     local state = fixture({quests = CONDOR_QUEST, focus = 101,
         globals = {SLASH_PING1 = "/anpingen", SLASH_PING2 = "/ping"}})
-    equal(state.env.DyresQuestTargetingDB.ping, false, "off by default")
+    equal(state.env.DyresQuestTargetingDB.ping, true, "on by default (Dyre, 2026-12-07)")
+    equal(state.settings.DQT_PING.default, true)
+    state.settings.DQT_PING:SetValue(false)
     lacks(state.buttonText(), "ping")
     local before = state.dqt.MaxNameLength()
     state.settings.DQT_PING:SetValue(true)
@@ -6216,14 +6220,44 @@ test("ping: off by default; on, one line after the marker where the client has /
 end)
 
 test("ping: no line where the client has no /ping (Classic Era), and a bad saved value is repaired", function()
-    local state = fixture({quests = CONDOR_QUEST, focus = 101, saved = {ping = "yes"}})
-    equal(state.env.DyresQuestTargetingDB.ping, false, "repaired")
+    local state = fixture({quests = CONDOR_QUEST, focus = 101, saved = {ping = "yes", switchedOn = 1}})
+    equal(state.env.DyresQuestTargetingDB.ping, true, "repaired to the default")
     state.settings.DQT_PING:SetValue(true)
     equal(state.dqt.PingCommand(), nil)
     lacks(state.buttonText(), "ping")
     local korean = fixture({quests = CONDOR_QUEST, focus = 101,
         globals = {SLASH_PING1 = "/\236\139\160\237\152\184", SLASH_PING2 = "/\236\139\160\237\152\184"}})
     equal(korean.dqt.PingCommand(), "/\236\139\160\237\152\184", "a client with no English word uses its own")
+end)
+
+-- Dyre, 2026-12-07: "let's enable 'Fade in combat' and 'Ping targets' by default", then
+-- "Switch on once": older saves hold false for both (the old cleanup wrote it).
+test("defaults: ping and fade start on; an old save turns both on once; a later off stays off", function()
+    local fresh = fixture()
+    local db = fresh.env.DyresQuestTargetingDB
+    equal(db.ping, true, "a new install: ping on")
+    equal(db.fadeInCombat, true, "a new install: fade on")
+    equal(db.switchedOn, fresh.dqt.SWITCH_ON_VERSION)
+    local old = fixture({saved = {ping = false, fadeInCombat = false}})
+    db = old.env.DyresQuestTargetingDB
+    equal(db.ping, true, "an old save's false: on once")
+    equal(db.fadeInCombat, true)
+    equal(db.switchedOn, 1)
+    -- The player turns both off; the next load keeps that.
+    old.settings.DQT_PING:SetValue(false)
+    old.settings.DQT_FADE_IN_COMBAT:SetValue(false)
+    local saved = {}
+    for key, value in pairs(old.env.DyresQuestTargetingDB) do
+        saved[key] = value
+    end
+    local again = fixture({saved = saved})
+    db = again.env.DyresQuestTargetingDB
+    equal(db.ping, false, "turned off after the switch-on: stays off")
+    equal(db.fadeInCombat, false)
+    -- The cleanup itself, run again on the same table, changes nothing.
+    again.dqt.SanitizeDB(db)
+    equal(db.ping, false)
+    equal(db.fadeInCombat, false)
 end)
 
 -- Polestar (Dyre, 2026-11-30: "Yes, build it"). Only the fields DQT reads; no guide text.

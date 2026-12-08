@@ -405,9 +405,10 @@ function DQT.InitializeOptions()
     Needs(buttonSliders.scale, DQT.UsesButton)
     Needs(buttonSliders.opacity, DQT.UsesButton)
     -- Dyre, 2026-11-30: "Add an option to DQT to fade to 20% opacity in combat", then "it
-    -- should apply to both the button and the targeting list panel". Off by default;
+    -- should apply to both the button and the targeting list panel". On by default
+    -- (Dyre, 2026-12-07);
     -- only opacity changes, so no rebuild. Not greyed with the macro only: the box fades.
-    local fade = Proxy("DQT_FADE_IN_COMBAT", Settings.VarType.Boolean, "Fade in combat", false,
+    local fade = Proxy("DQT_FADE_IN_COMBAT", Settings.VarType.Boolean, "Fade in combat", true,
         function() return DQT.db.fadeInCombat end,
         function(value)
             DQT.db.fadeInCombat = value == true
@@ -429,7 +430,8 @@ function DQT.InitializeOptions()
             .. "you turn the quest in to.")
     -- Dyre, 2026-11-30: "make it an option users can turn on just below the target
     -- mark choices". Greyed out where the client has no /ping (Classic Era).
-    Needs(Flag("DQT_PING", "Ping targets", "ping", false,
+    -- On by default (Dyre, 2026-12-07).
+    Needs(Flag("DQT_PING", "Ping targets", "ping", true,
         "Ping the mob or NPC the target button finds, so your group sees where it is. Greyed out where the game "
             .. "has no pings."), function() return DQT.PingCommand() ~= nil end)
     local opener = Proxy("DQT_OPENER", Settings.VarType.String, "On a mob, also", DQT.OPENER_NONE,

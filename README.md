@@ -81,8 +81,8 @@ neither, and goes back to the target you had before.
   cannot attack). A second press leaves the mark. Both markers can be changed,
   and "Mark targets" turns marking off. In a raid, only leaders
   and assistants can mark.
-- **Pings it** (off by default): turn on "Ping targets", right under the
-  markers, and your group sees a ping on what the button found: an attack ping
+- **Pings it** (on by default): with "Ping targets", right under the
+  markers, your group sees a ping on what the button found: an attack ping
   on a mob, an "on my way" ping on an NPC. WoW: Forever
   only; Classic Era has no pings, so the setting is greyed out there. It takes
   room on the button, so each press looks for one or two names less.
@@ -171,8 +171,8 @@ picks the nearest one.
   top of the settings page; the gold ticks mark their defaults, 100% and 80%.
   At any opacity, even 0%, the button shows at least 80% while your mouse is
   over it, and fully while frames are unlocked, so you never click it unseen.
-  Turn on **Fade in combat**, right under the opacity, and the button and the
-  Target Box fade to 20% while you're in a fight. Put your mouse over either one
+  With **Fade in combat** (on by default), right under the opacity, the button
+  and the Target Box fade to 20% while you're in a fight. Put your mouse over either one
   to see it again; the button also shows at 80% while it glows.
 - A controller presses it through its key binding, so you don't need an
   action bar slot. You can't put it on an action bar, and a macro cannot click

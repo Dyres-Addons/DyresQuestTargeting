@@ -134,7 +134,7 @@ With `/dqt debug` for details:
     and a press targets it. (f) No Lua error on Classic Era (C_TooltipInfo may be
     missing there).
 51. "Fade in combat" (Dyre, 2026-11-30; 1.11.1). It sits right under "Target button
-    opacity", is off, and is not greyed with "Target with" Macro. (a) Turn it on, out
+    opacity", is on (also after updating from 1.11.3 with it off, once), and is not greyed with "Target with" Macro. (a) Turn it on, out
     of combat: the button and the Target Box keep their opacity. (b) Pull a mob: both
     fade to 20% at once, and `/dqt debug` says "alpha=0.2". (c) In the fight, the
     mouse over the button, or a listed mob near so it glows: 80%. (d) The mouse over
@@ -173,7 +173,8 @@ With `/dqt debug` for details:
     Polestar's current step." (h) `/dqt debug` shows "debug Polestar: step <guide>:N,
     M goals". (i) Polestar's own target button and step key still work.
 48. "Ping targets" (Dyre, 2026-11-30). On Forever, it sits right under "Marker
-    for NPCs" and is off. Turn it on, `/dqt debug`: each group has a line
+    for NPCs" and is on (also after updating from 1.11.3 with it off, once; turned
+    off after that, it stays off). `/dqt debug`: each group has a line
     "/ping [@target,harm,nodead] attack; [@target,exists,nodead] onmyway" after the
     marker line. (a) Solo, near a listed
     mob, press the target button's key: the mob is targeted, marked, and pinged

@@ -3,6 +3,11 @@
 Player-facing changes for each Dyre's Quest Targeting release, newest first. The
 release builder puts the matching section at the top of each release's notes.
 
+## 1.12.0
+### Other changes
+
+- "Ping targets" and "Fade in combat" are now on by default. I turned them on once for everyone, so if you'd rather not have them, switch them off in `/dqt` and they'll stay off.
+
 ## 1.11.3
 
 ### Features

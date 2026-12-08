@@ -396,16 +396,24 @@ function DQT.SanitizeDB(db)
     db.opener = DQT.CheckOpener(db.opener) or DQT.OPENER_NONE
     db.mobMarker = SanitizeMarker(db.mobMarker, DQT.DEFAULT_MOB_MARKER)
     db.npcMarker = SanitizeMarker(db.npcMarker, DQT.DEFAULT_NPC_MARKER)
-    -- "Ping targets" (Dyre, 2026-11-30): off by default.
+    -- "Ping targets" and "Fade in combat" are on by default (Dyre, 2026-12-07: "let's
+    -- enable 'Fade in combat' and 'Ping targets' by default"). They shipped off, and this
+    -- cleanup saved false for everyone, so a choice cannot be told from the old default:
+    -- each saved table turns both on once ("Switch on once"), then keeps the player's choice.
+    if type(db.switchedOn) ~= "number" or db.switchedOn < DQT.SWITCH_ON_VERSION then
+        db.ping = true
+        db.fadeInCombat = true
+        db.switchedOn = DQT.SWITCH_ON_VERSION
+    end
     if type(db.ping) ~= "boolean" then
-        db.ping = false
+        db.ping = true
     end
     -- "Keep my target in combat" (Dyre, 2026-11-30): on by default.
     if type(db.keepTarget) ~= "boolean" then
         db.keepTarget = true
     end
     if type(db.fadeInCombat) ~= "boolean" then
-        db.fadeInCombat = false
+        db.fadeInCombat = true
     end
     db.added = SanitizeAdded(db.added)
     -- "Smart targeting mode" (author-approved, default on): rare, droppers, kills.
@@ -896,6 +904,9 @@ BINDING_NAME_DQT_RESYNC = "Re-sync with your active guide"
 -- the hit list (mobs of this character's quests and places), the opener (a
 -- spell from this character's spellbook), the target order of its quests, and
 -- whether its old macro was deleted (DQT.RemoveOldMacros).
+-- The one-time switch-on of "Ping targets" and "Fade in combat" (SanitizeDB).
+DQT.SWITCH_ON_VERSION = 1
+
 local PROFILE_CHARACTER_KEYS = {"added", "opener", "targetOrder", "oldMacroRemoved", "removeAccountMacro",
     "buttonPlaced", "scanProbeLog"}
 DQT.PROFILE_CHARACTER_KEYS = PROFILE_CHARACTER_KEYS
