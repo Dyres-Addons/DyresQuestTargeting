@@ -1240,7 +1240,7 @@ this (assuming it takes, let's say 4 macros to fit everything) 1, 2, 1, 2, 3, 1,
     shows `UnitIsDead` (checked with `issecretvalue`; a secret value drops the
     find); a corpse never keeps the glow.
   - Settings (recommendation): none new. Nameplates follow the player's own game
-    settings (DQT never changes nameplate CVars); with enemy plates off, only
+    settings; with enemy plates off, only
     mouseover and target reads find mobs, and friendly NPCs (turn-ins) need
     friendly plates on. The README says so. A glow switch only if players ask.
   - `/dqt debug` lists the finds (token or GUID, name, ID), for diagnosis only.
@@ -1520,6 +1520,49 @@ this (assuming it takes, let's say 4 macros to fit everything) 1, 2, 1, 2, 3, 1,
   unreachable. Names past the cap show under "Not targeted (no room)".
 - "Target with": "Macro" alone holds group 1 only (the indicator above); "Both":
   the button cycles, the macro is group 1.
+
+### Target nearby quest mobs (built, not released; Dyre, 2026-12-13)
+
+- CookieCurse asked on CurseForge for the mobs of every quest in the log. Dyre:
+  "obviously make it an option, off by default. I'll see how cluttered the UX is."
+- `db.nearby`, "Target nearby quest mobs", greyed out without Questie. Quest.lua
+  `DQT.NearbyTargets`: for each other quest in the log, its targets as the focused
+  quest builds them (`ObjectiveTargets`), kept when Questie's nearest spawn
+  (`QuestieDB:GetNPC` spawns, `DistanceUtils.GetNearestSpawn`) is within 90 yd, the
+  `/target` range ("generally about 90 yards", Wowpedia MACRO_target). One entry
+  per name, the nearest; source "nearby", detail the quest's title.
+- Least wanted of all: before the focused quest's names and the hit list
+  (Core.lua `DQT.Refresh`). Past the group cap they show as "Not targeted (no
+  room)". The box shows them in their own section, "Nearby, from your other
+  quests", not draggable; TomTom and the focus-change chat line ignore them.
+- Events only: PLAYER_STOPPED_MOVING and the three zone events ask for a rebuild
+  (out of combat). A rebuild measures again only out of combat, after a quest
+  event (`DQT.MarkNearbyDirty`) or a move of 20 yd or more; otherwise it keeps the
+  last list. A pass while Questie cannot be read keeps nothing.
+- The nearby probe that measured the cost (0.47 ms average, 14.85 ms longest, 22
+  quests, Dyre's run) is removed.
+
+### Show nameplates farther away (built, not released; Dyre, 2026-12-13)
+
+- Dyre: "Add an option to set nameplateMaxDistance CVar with a checkbox." The
+  older "Settings (recommendation)" above was an agent's, not a rule of Dyre's.
+- Dyre: "The one owner is the Toolkit, but users can set it in either addon."
+  With Dyre's Toolkit 2.28.0 or later (`DyresToolkit.AddNameplateRangeSetting`),
+  DQT's page shows the toolkit's checkbox, and the toolkit keeps the choice per
+  character (`DyresToolkitCharDB`) and changes the CVar; Dyre's Debuff Tracker
+  shows the same checkbox. DQT's own copy below is the fallback for an older
+  toolkit, or none (`DQT.ToolkitOwnsPlates`).
+- Fallback: `db.farPlates`, off by default; on sets `nameplateMaxDistance` to 80
+  (`DQT.FAR_PLATE_DISTANCE`, the value RareScanner's page gives Classic players).
+  `db.farPlatesOld` (a character key) keeps the value DQT replaced; off puts it
+  back only while the CVar is still 80, so a value set by the player or another
+  AddOn stays.
+- The CVar is per character and secure (Ketho/BlizzardInterfaceResources
+  Resources/CVars.lua, classic_era), so `DQT.ApplyFarPlates` (Core.lua) changes it
+  only out of combat and waits for PLAYER_REGEN_ENABLED otherwise. It runs at
+  login, at a profile copy, and from the checkbox.
+- Checked in game (Dyre, 2026-12-13): the client keeps 80 with the setting on,
+  and 41 without it.
 
 ### Commands
 

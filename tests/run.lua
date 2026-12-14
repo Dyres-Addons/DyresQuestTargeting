@@ -6260,6 +6260,154 @@ test("defaults: ping and fade start on; an old save turns both on once; a later 
     equal(db.fadeInCombat, false)
 end)
 
+-- "Target nearby quest mobs" (Dyre, 2026-12-13: "obviously make it an option, off by
+-- default"). Four quests: Boars focused; Wolves 50 yd away, Kobolds 30, Murlocs 300.
+local NEARBY_DB = {quests = {[201] = {objectives = {{{20, "Boar"}}}}, [202] = {objectives = {{{21, "Wolf"}}}},
+    [203] = {objectives = {{{22, "Kobold"}}}}, [204] = {objectives = {{{23, "Murloc"}}}}},
+    npcs = {[20] = "Boar", [21] = "Wolf", [22] = "Kobold", [23] = "Murloc"}, items = {}}
+
+local function nearbyState(saved)
+    local quests = {[201] = {title = "Boars", objectives = {objective("Boar slain: 0/5")}},
+        [202] = {title = "Wolves", objectives = {objective("Wolf slain: 0/5")}},
+        [203] = {title = "Kobolds", objectives = {objective("Kobold slain: 0/5")}},
+        [204] = {title = "Murlocs", objectives = {objective("Murloc slain: 0/5")}}}
+    local npcs = {[20] = {name = "Boar", at = {1, 1}, zone = 40, far = 10},
+        [21] = {name = "Wolf", at = {1, 1}, zone = 40, far = 50},
+        [22] = {name = "Kobold", at = {1, 1}, zone = 40, far = 30},
+        [23] = {name = "Murloc", at = {1, 1}, zone = 40, far = 300}}
+    local state = fixture({db = NEARBY_DB, focus = 201, quests = quests, buttonLimit = WIDE, saved = saved,
+        questie = {npcs = npcs}})
+    state.npcs = npcs
+    local log = {201, 202, 203, 204}
+    state.env.C_QuestLog.GetNumQuestLogEntries = function() return #log + 1 end
+    state.env.C_QuestLog.GetInfo = function(index)
+        if index == 1 then return {isHeader = true, questID = 0} end
+        return log[index - 1] and {questID = log[index - 1]}
+    end
+    state.position = {10, 20, 0, 1}
+    state.env.UnitPosition = function() return unpack(state.position) end
+    return state
+end
+
+local function keptNames(state)
+    local names = {}
+    for _, target in ipairs(state.dqt.current.kept) do names[#names + 1] = target.name end
+    return table.concat(names, ",")
+end
+
+test("nearby: off by default; on adds other quests' mobs within 90 yd, least wanted, nearest first", function()
+    local state = nearbyState()
+    equal(state.env.DyresQuestTargetingDB.nearby, false, "off by default")
+    equal(keptNames(state), "Boar", "off: the focused quest only")
+    state.settings.DQT_NEARBY:SetValue(true)
+    equal(keptNames(state), "Wolf,Kobold,Boar", "the focused quest wins; Kobold (30 yd) over Wolf (50 yd)")
+    lacks(state.macro(), "Murloc", "300 yd: out of range")
+    state.slash("list")
+    equal(state.said("Wolf (nearby: Wolves)"), true)
+    -- The hit list still wins over everything.
+    state.slash("add Bandit")
+    equal(keptNames(state), "Wolf,Kobold,Boar,Bandit")
+    state.settings.DQT_NEARBY:SetValue(false)
+    equal(keptNames(state), "Boar,Bandit", "off again: gone")
+end)
+
+test("nearby: measured again after a move of 20 yd or a quest change, never in combat", function()
+    local state = nearbyState({nearby = true})
+    -- At login the quest log was empty here; the first quest event measures.
+    state.emit("QUEST_LOG_UPDATE")
+    state.advance()
+    equal(keptNames(state), "Wolf,Kobold,Boar")
+    state.npcs[21].far = 200
+    state.position = {10, 30, 0, 1}
+    state.emit("PLAYER_STOPPED_MOVING")
+    state.advance()
+    equal(keptNames(state), "Wolf,Kobold,Boar", "10 yd: the last list")
+    state.position = {10, 45, 0, 1}
+    state.combat = true
+    state.emit("PLAYER_STOPPED_MOVING")
+    state.advance()
+    state.dqt.Refresh()
+    equal(keptNames(state), "Wolf,Kobold,Boar", "in combat: the last list")
+    state.combat = false
+    state.emit("PLAYER_REGEN_ENABLED")
+    state.advance()
+    equal(keptNames(state), "Kobold,Boar", "after combat, 25 yd moved: Wolf is out of range")
+    state.npcs[21].far = 40
+    state.emit("QUEST_LOG_UPDATE")
+    state.advance()
+    equal(keptNames(state), "Wolf,Kobold,Boar", "a quest change: measured again, Wolf at 40 yd")
+    -- A finished objective's mob leaves.
+    state.quests[203].objectives[1].finished = true
+    state.emit("QUEST_LOG_UPDATE")
+    state.advance()
+    equal(keptNames(state), "Wolf,Boar")
+end)
+
+test("nearby: greyed out without Questie, and nothing added", function()
+    local state = fixture({db = NEARBY_DB, focus = 201, quests = {[201] = {title = "Boars",
+        objectives = {objective("Boar slain: 0/5")}}}, saved = {nearby = true}})
+    equal(settingRow(state, "DQT_NEARBY"):Enabled(), false)
+    equal(keptNames(state), "Boar")
+    local questie = nearbyState()
+    equal(settingRow(questie, "DQT_NEARBY"):Enabled(), true)
+end)
+
+-- Dyre, 2026-12-13: "Add an option to set nameplateMaxDistance CVar with a checkbox", then
+-- "The one owner is the Toolkit, but users can set it in either addon".
+local function FarPlatesFlow(variable, options, savedOn)
+    local cvars = {nameplateMaxDistance = "41"}
+    local cvar = {GetCVar = function(name) return cvars[name] end,
+        SetCVar = function(name, value) cvars[name] = value end}
+    local function make(extra)
+        local merged = {globals = {C_CVar = cvar}}
+        for key, value in pairs(options) do merged[key] = value end
+        for key, value in pairs(extra or {}) do
+            if key == "globals" then
+                for name, item in pairs(value) do merged.globals[name] = item end
+            else
+                merged[key] = value
+            end
+        end
+        return fixture(merged)
+    end
+    local state = make()
+    local setting = state.settings[variable]
+    equal(type(setting), "table", variable .. " on DQT's page")
+    equal(setting.name, "Show nameplates farther away")
+    equal(cvars.nameplateMaxDistance, "41", "off by default: left alone")
+    state.combat = true
+    setting:SetValue(true)
+    equal(cvars.nameplateMaxDistance, "41", "in combat: no change yet")
+    state.combat = false
+    state.emit("PLAYER_REGEN_ENABLED")
+    equal(cvars.nameplateMaxDistance, "80", "after combat: 80")
+    setting:SetValue(false)
+    equal(cvars.nameplateMaxDistance, "41", "off: the old value comes back")
+    setting:SetValue(true)
+    cvars.nameplateMaxDistance = "60"
+    setting:SetValue(false)
+    equal(cvars.nameplateMaxDistance, "60", "a value set by someone else stays")
+    cvars.nameplateMaxDistance = "45"
+    make(savedOn)
+    equal(cvars.nameplateMaxDistance, "80", "on at login: 80")
+end
+
+test("far plates: with Dyre's Toolkit 2.28.0, the toolkit's checkbox on DQT's page", function()
+    local probe = fixture()
+    if not (probe.toolkit and probe.toolkit.AddNameplateRangeSetting) then
+        return -- the vendored toolkit copy is older; the fallback test covers it
+    end
+    FarPlatesFlow("DYRE_FAR_PLATES_DyresQuestTargeting", {},
+        {globals = {DyresToolkitCharDB = {farPlates = true}}})
+end)
+
+test("far plates: without the toolkit's setting, DQT's own copy", function()
+    FarPlatesFlow("DQT_FAR_PLATES", {noToolkit = true}, {saved = {farPlates = true}})
+    local bad = fixture({noToolkit = true, saved = {farPlates = "yes", farPlatesOld = 3}})
+    equal(bad.env.DyresQuestTargetingDB.farPlates, false)
+    equal(bad.env.DyresQuestTargetingDB.farPlatesOld, nil)
+end)
+
 -- Polestar (Dyre, 2026-11-30: "Yes, build it"). Only the fields DQT reads; no guide text.
 local function pstData()
     return {

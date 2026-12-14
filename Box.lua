@@ -426,6 +426,10 @@ end
 -- A dropper shows its item; a kill objective's detail is its own text,
 -- which the box does not repeat.
 local function Detail(target)
+    -- A nearby name: its quest (the section's title says nearby).
+    if target.source == "nearby" then
+        return target.item and (target.detail .. ", drops " .. target.item) or target.detail
+    end
     if target.source == "drop" then
         return "drops " .. (target.item or "a quest item")
     end
@@ -451,10 +455,14 @@ end
 -- The sections, most wanted first; a folded section keeps only its title.
 local function Sections()
     local current = DQT.db.enabled and DQT.current
-    local targets, dropped, added = {}, {}, {}
+    local targets, dropped, added, nearby = {}, {}, {}, {}
     for index = #(current and current.kept or {}), 1, -1 do
         local target = current.kept[index]
-        if target.source ~= "added" then
+        -- "Target nearby quest mobs": their own section, not dragged (their order is
+        -- by distance).
+        if target.source == "nearby" then
+            nearby[#nearby + 1] = TargetItem(target)
+        elseif target.source ~= "added" then
             local item = TargetItem(target)
             item.drag, item.entry, item.position = "targets", target.name, #targets + 1
             targets[#targets + 1] = item
@@ -465,7 +473,7 @@ local function Sections()
     local position = #targets
     for _, target in ipairs(current and current.dropped or {}) do
         local item = TargetItem(target, true)
-        if target.source ~= "added" then
+        if target.source ~= "added" and target.source ~= "nearby" then
             position = position + 1
             item.drag, item.entry, item.position = "targets", target.name, position
         end
@@ -487,6 +495,7 @@ local function Sections()
         end
     end
     Add("targets", "Targets, most wanted first", targets)
+    Add("nearby", DQT.NEARBY_TITLE, nearby)
     Add("dropped", DQT.LEFT_OUT_TITLE, dropped)
     -- "Both": greyed, the names the macro misses, which the button still reaches.
     local notInMacro = {}

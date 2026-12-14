@@ -455,10 +455,39 @@ function DQT.InitializeOptions()
         "On (the default): the target button wants rare and named mobs first, then the mobs that drop the quest's "
             .. "items (highest drop rate first), then the mobs you kill for it. Off: the quest's own order. An "
             .. "order you drag in the Target Box wins over both.")
+    -- Dyre, 2026-12-13: "obviously make it an option, off by default" (CookieCurse's
+    -- request). Greyed out without Questie, which knows where the mobs spawn.
+    local nearby = Proxy("DQT_NEARBY", Settings.VarType.Boolean, "Target nearby quest mobs", false,
+        function() return DQT.db.nearby end,
+        function(value)
+            DQT.db.nearby = value == true
+            DQT.ApplyNearby()
+            DQT.Refresh()
+        end)
+    Needs(Settings.CreateCheckbox(category, nearby,
+        "The target button also looks for mobs from every other quest in your log when they are within 90 yards, "
+            .. "after your focused quest's mobs and your hit list." .. NEEDS_QUESTIE), DQT.NearbyAvailable)
     Flag("DQT_CHAT_UPDATES", "Say targeting changes in chat", "chatUpdates", true,
         "On (the default): chat says when the focused quest changes and when a finished objective's mob leaves "
             .. "the targets. Off: those lines are not shown. Errors, problems, and replies to your own commands always "
             .. "show.")
+    -- Dyre, 2026-12-13: "Add an option to set nameplateMaxDistance CVar with a
+    -- checkbox". Off by default; DQT.ApplyFarPlates (Core.lua) waits out combat.
+    -- Then "The one owner is the Toolkit, but users can set it in either addon":
+    -- with Dyre's Toolkit 2.28.0 or later, the toolkit's own checkbox on this page.
+    local farPlatesTooltip = "Shows nameplates out to 80 yards instead of the game's usual 41 or 45, so the target "
+        .. "button spots quest mobs from farther away."
+    if DQT.ToolkitOwnsPlates() then
+        toolkit.AddNameplateRangeSetting(category, layout, {addon = "DyresQuestTargeting", tooltip = farPlatesTooltip})
+    else
+        local farPlates = Proxy("DQT_FAR_PLATES", Settings.VarType.Boolean, "Show nameplates farther away", false,
+            function() return DQT.db.farPlates end,
+            function(value)
+                DQT.db.farPlates = value == true
+                DQT.ApplyFarPlates()
+            end)
+        Settings.CreateCheckbox(category, farPlates, farPlatesTooltip)
+    end
     -- Every integration with another AddOn, under one heading (author, 1.3.0).
     Heading(INTEGRATIONS_HEADING)
     local questieFocus = Proxy("DQT_QUESTIE_FOCUS", Settings.VarType.Boolean, "Follow Questie's tracker focus", true,

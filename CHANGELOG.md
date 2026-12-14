@@ -3,6 +3,12 @@
 Player-facing changes for each Dyre's Quest Targeting release, newest first. The
 release builder puts the matching section at the top of each release's notes.
 
+## 1.13.0
+### Features
+
+- New **Target nearby quest mobs** setting, off by default. Turn it on and the target button also looks for mobs from every other quest in your log when they're within 90 yards, about as far as a target key reaches. They come after your focused quest's mobs and your hit list, and the Target Box lists them under "Nearby, from your other quests". It needs Questie, which knows where the mobs are. Thanks to CookieCurse on CurseForge for the idea!
+- New **Show nameplates farther away** setting. Turn it on and nameplates show out to 80 yards instead of 41 or 45, so the target button spots quest mobs from farther away. With Dyre's Toolkit 2.28.0 or later it's the toolkit's own switch, so you set it once for all of Dyre's AddOns.
+
 ## 1.12.0
 ### Other changes
 

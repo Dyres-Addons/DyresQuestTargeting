@@ -2444,3 +2444,176 @@ function DQT.ReportQuestDebug()
         end
     end
 end
+
+-- "Target nearby quest mobs" (Dyre, 2026-12-13: "obviously make it an option, off by
+-- default"; CookieCurse asked on CurseForge for the mobs of every quest in the log).
+-- Each quest's targets as the focused quest builds them (ObjectiveTargets: kill
+-- objectives, and the best droppers of an item), kept when Questie's nearest spawn
+-- (QuestieDB:GetNPC spawns, DistanceUtils.GetNearestSpawn, in yards) is within
+-- NEARBY_RANGE: the /target range, "generally about 90 yards" (Wowpedia, MACRO
+-- target). Least wanted of all: before the focused quest's names and the hit list.
+-- The nearby probe (Dyre's run, 22 quests) measured 0.47 ms a pass on average and
+-- 14.85 ms at most. Events only: a stop and the zone events ask for a rebuild, and a
+-- rebuild measures again only out of combat, after a quest change or a move of
+-- NEARBY_MOVE yards or more; otherwise it keeps the last list.
+DQT.NEARBY_RANGE = 90
+DQT.NEARBY_MOVE = 20
+local NEARBY_EVENTS = {"PLAYER_STOPPED_MOVING", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA"}
+local nearbyFrame
+local nearbyList = {}
+local nearbySpot
+local nearbyQuests
+local nearbySkip
+
+-- The quests in the log, headers left out, as IDs.
+local function LogQuestIDs()
+    local ids = {}
+    local log = type(C_QuestLog) == "table" and C_QuestLog or {}
+    if type(log.GetNumQuestLogEntries) == "function" and type(log.GetInfo) == "function" then
+        for index = 1, log.GetNumQuestLogEntries() or 0 do
+            local info = log.GetInfo(index)
+            if type(info) == "table" and not info.isHeader and type(info.questID) == "number" and info.questID > 0 then
+                ids[#ids + 1] = info.questID
+            end
+        end
+    elseif type(GetNumQuestLogEntries) == "function" and type(GetQuestLogTitle) == "function" then
+        for index = 1, GetNumQuestLogEntries() or 0 do
+            local _, _, _, isHeader, _, _, _, id = GetQuestLogTitle(index)
+            if not isHeader and type(id) == "number" and id > 0 then
+                ids[#ids + 1] = id
+            end
+        end
+    end
+    return ids
+end
+
+-- The player's world position in yards, or nil (no API, secret, or none here).
+local function PlayerSpot()
+    if type(UnitPosition) ~= "function" then
+        return nil
+    end
+    local y, x, _, instance = UnitPosition("player")
+    if DQT.IsSecret(x) or DQT.IsSecret(y) or DQT.IsSecret(instance) or type(x) ~= "number"
+            or type(y) ~= "number" then
+        return nil
+    end
+    return {x = x, y = y, instance = instance}
+end
+
+-- Questie's tracker reads the distances; QuestieDB's library the quests.
+local function NearbyReads()
+    local db = Database()
+    local questieDB, distance = QuestieModule("QuestieDB"), QuestieModule("DistanceUtils")
+    if not (db and questieDB and distance and type(questieDB.GetNPC) == "function"
+            and type(distance.GetNearestSpawn) == "function") then
+        return nil
+    end
+    return db, questieDB, distance
+end
+
+function DQT.NearbyAvailable()
+    return NearbyReads() ~= nil
+end
+
+-- A quest changed (Core.lua's quest events): the next rebuild measures again.
+function DQT.MarkNearbyDirty()
+    nearbyQuests = nil
+end
+
+local function Moved(spot)
+    if not nearbySpot or not spot or spot.instance ~= nearbySpot.instance then
+        return true
+    end
+    return math.sqrt((spot.x - nearbySpot.x) ^ 2 + (spot.y - nearbySpot.y) ^ 2) >= DQT.NEARBY_MOVE
+end
+
+-- One pass: each quest's targets with a spawn in range, one per name (the nearest),
+-- least wanted (farthest) first, as the targeting text lists them. nil when Questie
+-- cannot be read yet (it may load after DQT), so nothing is kept from that pass.
+local function MeasureNearby(skipID)
+    local db, questieDB, distance = NearbyReads()
+    if not db or type(C_QuestLog) ~= "table" or type(C_QuestLog.GetQuestObjectives) ~= "function" then
+        return nil
+    end
+    local byName = {}
+    for _, questID in ipairs(LogQuestIDs()) do
+        if questID ~= skipID then
+            local title = DQT.QuestTitle(questID) or ("quest " .. questID)
+            for _, target in ipairs(ObjectiveTargets(db, questID)) do
+                local npc = type(target.id) == "number" and questieDB:GetNPC(target.id)
+                if type(npc) == "table" and type(npc.spawns) == "table" then
+                    local _, _, yards = distance.GetNearestSpawn(npc.spawns)
+                    local key = target.name:lower()
+                    if type(yards) == "number" and yards <= DQT.NEARBY_RANGE
+                            and (not byName[key] or yards < byName[key].yards) then
+                        byName[key] = {name = target.name, id = target.id, exact = true, source = "nearby",
+                            detail = title, quest = questID, yards = yards, rate = target.rate, item = target.item}
+                    end
+                end
+            end
+        end
+    end
+    local list = {}
+    for _, target in pairs(byName) do
+        list[#list + 1] = target
+    end
+    table.sort(list, function(a, b)
+        if a.yards ~= b.yards then
+            return a.yards > b.yards
+        end
+        return a.name < b.name
+    end)
+    return list
+end
+
+-- The nearby names for a rebuild (Core.lua DQT.Refresh), least wanted first; none
+-- when the setting is off. skipID: the focused quest, whose names are there already.
+function DQT.NearbyTargets(skipID)
+    if not (DQT.db and DQT.db.nearby) then
+        nearbyList, nearbySpot, nearbyQuests = {}, nil, nil
+        return nearbyList
+    end
+    if InCombatLockdown() then
+        return nearbyList
+    end
+    local spot = PlayerSpot()
+    if nearbyQuests and nearbySkip == skipID and not Moved(spot) then
+        return nearbyList
+    end
+    local measured = MeasureNearby(skipID)
+    if not measured then
+        nearbyList, nearbyQuests = {}, nil
+        return nearbyList
+    end
+    nearbyList = measured
+    nearbySpot, nearbyQuests, nearbySkip = spot, true, skipID
+    return nearbyList
+end
+
+local function OnNearbyEvent()
+    if not InCombatLockdown() then
+        DQT.RequestRefresh()
+    end
+end
+
+-- At login and when the setting changes: the stop and zone events while it is on.
+function DQT.ApplyNearby()
+    nearbyFrame = nearbyFrame or CreateFrame("Frame")
+    nearbyFrame:UnregisterAllEvents()
+    nearbyQuests = nil
+    if not (DQT.db and DQT.db.nearby) then
+        nearbyList, nearbySpot = {}, nil
+        return
+    end
+    nearbyFrame:SetScript("OnEvent", OnNearbyEvent)
+    for _, event in ipairs(NEARBY_EVENTS) do
+        -- A client without the event (registering an unknown one is an error).
+        if type(C_EventUtils) == "table" and type(C_EventUtils.IsEventValid) == "function" then
+            if C_EventUtils.IsEventValid(event) then
+                nearbyFrame:RegisterEvent(event)
+            end
+        else
+            pcall(nearbyFrame.RegisterEvent, nearbyFrame, event)
+        end
+    end
+end

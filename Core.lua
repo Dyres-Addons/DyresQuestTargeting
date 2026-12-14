@@ -149,7 +149,7 @@ local REQUIRED_NAMESPACE = {"ParseCommand", "HandleCommand", "FocusedQuest", "Ga
     "ReportQuestDebug", "BuildMacro",
     "RemoveOldMacros", "WriteMacro", "FlushTargets", "PackGroups", "WriteTargetGroups", "SeenFirst", "CreateTargetButton", "WriteTargetButton", "PlaceTargetButton",
     "UpdateTargetButton", "FlushTargetButton", "ReportTargetButtonDebug", "ButtonProbe", "ProbeFill", "ProbeHit", "CycleProbe",
-    "ProbeGroup", "ScanProbe", "CreateBox", "UpdateBox", "InitializeOptions", "OpenSettings"}
+    "ProbeGroup", "ScanProbe", "NearbyTargets", "ApplyNearby", "MarkNearbyDirty", "NearbyAvailable", "CreateBox", "UpdateBox", "InitializeOptions", "OpenSettings"}
 -- Client APIs DQT needs; checked, never the client version. An entry
 -- with several APIs needs any one of them (Classic Era and Anniversary have
 -- the older quest log functions instead of C_QuestLog's).
@@ -423,6 +423,12 @@ function DQT.SanitizeDB(db)
     if type(db.chatUpdates) ~= "boolean" then
         db.chatUpdates = true
     end
+    if type(db.farPlates) ~= "boolean" then
+        db.farPlates = false
+    end
+    if type(db.farPlatesOld) ~= "string" then
+        db.farPlatesOld = nil
+    end
     db.targetOrder = SanitizeTargetOrder(db.targetOrder)
     if type(db.showBox) ~= "boolean" then
         db.showBox = true
@@ -443,6 +449,11 @@ function DQT.SanitizeDB(db)
     -- /dqt scan_probe's saved log (Macro.lua), a diagnostic: kept as it is when a table.
     if type(db.scanProbeLog) ~= "table" then
         db.scanProbeLog = nil
+    end
+    db.nearbyProbeLog = nil
+    -- "Target nearby quest mobs" (Dyre, 2026-12-13): off by default.
+    if type(db.nearby) ~= "boolean" then
+        db.nearby = false
     end
     -- At login: the quest's part open, the hit list folded (author). A 1.1.0
     -- test build's one "Start folded" becomes the quest's.
@@ -535,7 +546,7 @@ local function Announce(quest, built)
         local target = built.kept[index]
         if target.source == "added" then
             listFirst = listFirst or target
-        else
+        elseif target.source ~= "nearby" then
             questFirst = questFirst or target
         end
     end
@@ -565,6 +576,10 @@ function DQT.Refresh()
     end
     local quest = DQT.FocusedQuest()
     local targets = {}
+    -- "Target nearby quest mobs": the least wanted, so first (Quest.lua NearbyTargets).
+    for _, target in ipairs(DQT.NearbyTargets(quest and quest.id)) do
+        targets[#targets + 1] = target
+    end
     if quest then
         for _, target in ipairs(quest.targets) do
             targets[#targets + 1] = target
@@ -741,7 +756,7 @@ function DQT.MoveTarget(name, position)
     end
     local order, from = {}, nil
     local function Note(target)
-        if target.source ~= "added" then
+        if target.source ~= "added" and target.source ~= "nearby" then
             order[#order + 1] = target.name
             if target.name:lower() == name:lower() then
                 from = #order
@@ -798,6 +813,7 @@ local SOURCE_TEXT = {
     turnin = "turn-in",
     talk = "talk to",
     added = "hit list",
+    nearby = "nearby",
 }
 
 function DQT.SourceText(target)
@@ -817,6 +833,8 @@ end
 
 -- What the box and /dqt list call the names that did not fit.
 DQT.LEFT_OUT_TITLE = "Not targeted (no room)"
+-- The box's section for "Target nearby quest mobs".
+DQT.NEARBY_TITLE = "Nearby, from your other quests"
 
 function DQT.ListTargets()
     if not DQT.db.enabled then
@@ -908,7 +926,7 @@ BINDING_NAME_DQT_RESYNC = "Re-sync with your active guide"
 DQT.SWITCH_ON_VERSION = 1
 
 local PROFILE_CHARACTER_KEYS = {"added", "opener", "targetOrder", "oldMacroRemoved", "removeAccountMacro",
-    "buttonPlaced", "scanProbeLog"}
+    "buttonPlaced", "scanProbeLog", "farPlatesOld"}
 DQT.PROFILE_CHARACTER_KEYS = PROFILE_CHARACTER_KEYS
 local profileJoined = false
 
@@ -921,6 +939,8 @@ function DQT.ApplyProfile()
     end
     DQT.ApplyBoxStyle()
     DQT.SelectGuide(DQT.db.activeGuide)
+    DQT.ApplyFarPlates()
+    DQT.ApplyNearby()
 end
 
 -- Once, after the saved settings load and before the box is built. With an older
@@ -956,6 +976,69 @@ local QUEST_EVENTS = {"QUEST_LOG_UPDATE", "QUEST_WATCH_UPDATE", "QUEST_ACCEPTED"
     "QUEST_TURNED_IN"}
 local FOCUS_EVENT = "SUPER_TRACKING_CHANGED"
 
+-- "Show nameplates farther away" (Dyre, 2026-12-13: "Add an option to set
+-- nameplateMaxDistance CVar with a checkbox", then "The one owner is the Toolkit,
+-- but users can set it in either addon"). With Dyre's Toolkit 2.28.0 or later the
+-- toolkit owns the choice and the CVar (DQT.ToolkitOwnsPlates); this copy is only
+-- the fallback for an older toolkit, or none. The CVar is per character and
+-- secure (Ketho/BlizzardInterfaceResources Resources/CVars.lua, classic_era:
+-- character true, secure true), so it changes only out of combat; in combat the
+-- change waits for PLAYER_REGEN_ENABLED. 80 yd is the value RareScanner gives
+-- Classic players. Off puts back the value DQT replaced, unless something else
+-- changed the CVar since.
+DQT.FAR_PLATE_CVAR = "nameplateMaxDistance"
+DQT.FAR_PLATE_DISTANCE = 80
+local farPlatesWaiting = false
+
+local function GetPlateCVar()
+    local get = type(C_CVar) == "table" and C_CVar.GetCVar or GetCVar
+    if type(get) ~= "function" then
+        return nil
+    end
+    return get(DQT.FAR_PLATE_CVAR)
+end
+
+local function SetPlateCVar(value)
+    local set = type(C_CVar) == "table" and C_CVar.SetCVar or SetCVar
+    if type(set) == "function" then
+        pcall(set, DQT.FAR_PLATE_CVAR, tostring(value))
+    end
+end
+
+function DQT.ToolkitOwnsPlates()
+    local toolkit = DQT.Toolkit()
+    return toolkit ~= nil and type(toolkit.AddNameplateRangeSetting) == "function"
+end
+
+function DQT.ApplyFarPlates()
+    local db = DQT.db
+    if type(db) ~= "table" or DQT.ToolkitOwnsPlates() then
+        return
+    end
+    if InCombatLockdown() then
+        farPlatesWaiting = true
+        return
+    end
+    farPlatesWaiting = false
+    local current = GetPlateCVar()
+    if current == nil then
+        return
+    end
+    if db.farPlates then
+        if tonumber(current) ~= DQT.FAR_PLATE_DISTANCE then
+            if db.farPlatesOld == nil then
+                db.farPlatesOld = tostring(current)
+            end
+            SetPlateCVar(DQT.FAR_PLATE_DISTANCE)
+        end
+    elseif db.farPlatesOld ~= nil then
+        if tonumber(current) == DQT.FAR_PLATE_DISTANCE then
+            SetPlateCVar(db.farPlatesOld)
+        end
+        db.farPlatesOld = nil
+    end
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
@@ -968,6 +1051,9 @@ events:SetScript("OnEvent", function(self, event, firstArg)
         return
     end
     if event == "PLAYER_REGEN_ENABLED" then
+        if farPlatesWaiting then
+            DQT.ApplyFarPlates()
+        end
         DQT.FlushTargets()
         DQT.RequestRefresh()
         return
@@ -978,6 +1064,7 @@ events:SetScript("OnEvent", function(self, event, firstArg)
         DQT.WorldLoading()
     end
     if event ~= "PLAYER_LOGIN" then
+        DQT.MarkNearbyDirty()
         if event == FOCUS_EVENT then
             DQT.GameFocusChanged()
         elseif event == "QUEST_ACCEPTED" then
@@ -1008,6 +1095,8 @@ events:SetScript("OnEvent", function(self, event, firstArg)
     DQT.CreateBox()
     DQT.CreateTargetButton()
     DQT.InitializeOptions()
+    DQT.ApplyFarPlates()
+    DQT.ApplyNearby()
     JoinToolkit()
     if not DQT.CanFollowQuests() then
         DQT.Report(NO_FOCUS)

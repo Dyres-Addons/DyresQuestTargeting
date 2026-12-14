@@ -264,6 +264,18 @@ style. It applies at once, with no reload, and only out of combat. Your hit list
 and your "On a mob, also" spell stay with each character: the hit list is your
 quests' mobs, and the spell comes from that character's spellbook.
 
+**Target nearby quest mobs** (off by default, needs Questie): the target
+button also looks for mobs from every other quest in your log when one of their
+spawn points is within 90 yards. They come after your focused quest's mobs and
+your hit list, and the Target Box lists them under "Nearby, from your other
+quests". DQT checks again when you stop moving after 20 yards or more, when you
+change zones, and when a quest changes, never in combat.
+
+**Show nameplates farther away** (off by default): nameplates show out to 80
+yards instead of the game's usual 41 or 45, so the target button spots quest
+mobs from farther away. With Dyre's Toolkit 2.28.0 or later it's the toolkit's
+switch, the same on every Dyre's AddOn's page. Off puts your old distance back.
+
 **Say targeting changes in chat** (on by default): chat says when the focused
 quest changes and when a finished objective's mob leaves the target button. Turn it off
 to hide those lines. Errors, problems, and replies to your own commands still show.
